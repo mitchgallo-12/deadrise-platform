@@ -1,0 +1,31 @@
+{
+  "name": "deadrise-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deadrise: hull records, signed service logs and market data. Collect-by-hand phase.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
+    "next": "15.5.29",
+    "papaparse": "5.7.2",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@types/node": "22.20.8",
+    "@types/papaparse": "5.5.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
