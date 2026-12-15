@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JOB_CATEGORIES, SHOP_KINDS } from "@/lib/segments";
 import { requireUser } from "@/lib/supabase/server";
+import { FIELD_LABELS, type UscgField } from "@/lib/uscg/record";
 import { formatUsd } from "@/lib/valuation";
 import { addEntry, setCostVisible } from "../actions";
 
@@ -32,7 +33,7 @@ export default async function Hull({ params, searchParams }: { params: Promise<{
   const { msg } = await searchParams;
   const { db } = await requireUser(`/marina/${id}`);
 
-  const [{ data: hull }, { data: entries }, { data: shops }] = await Promise.all([
+  const [{ data: hull }, { data: entries }, { data: shops }, { data: uscg }] = await Promise.all([
     db.from("hulls").select("*").eq("id", id).maybeSingle(),
     db
       .from("service_entries")
@@ -40,7 +41,9 @@ export default async function Hull({ params, searchParams }: { params: Promise<{
       .eq("hull_id", id)
       .order("performed_on", { ascending: false }),
     db.from("shops").select("id, name, kind, town, state").order("name"),
+    db.rpc("hull_uscg_record", { p_hull: id }),
   ]);
+  const uscgRows = (uscg ?? []) as { field: UscgField; value: string; source_ref: string; last_seen_at: string }[];
   if (!hull) notFound();
 
   const log = (entries ?? []) as unknown as Entry[];
@@ -67,6 +70,23 @@ export default async function Hull({ params, searchParams }: { params: Promise<{
         <div><div className="data" style={{ fontSize: 28 }}>{signed} of {log.length}</div><div className="label">signed by the shop</div></div>
         <div><div className="data" style={{ fontSize: 28 }}>{formatUsd(total)}</div><div className="label">logged spend</div></div>
       </div>
+
+      {uscgRows.length > 0 && (
+        <>
+          <h2>Coast Guard documentation</h2>
+          <table style={{ marginBottom: 28 }}>
+            <tbody>
+              {uscgRows.map((r) => (
+                <tr key={`${r.field}-${r.value}`}>
+                  <th style={{ width: "28%" }}>{FIELD_LABELS[r.field]}</th>
+                  <td className="data">{r.value}</td>
+                  <td className="note">{r.source_ref}, last confirmed {r.last_seen_at.slice(0, 10)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
       <h2>Service log</h2>
       {log.length === 0 ? (
