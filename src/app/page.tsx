@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Drawer } from "@/components/helm/Drawer";
 import { drawerFor, SearchForm, type DrawerParams } from "@/components/helm/drawers";
 import { fmtDate, fmtHours, hullSpec } from "@/components/helm/format";
-import { CONFIDENCE, RangeAxis, RangeBar, SignedDial, StatusLight } from "@/components/helm/gauges";
+import { CONFIDENCE, Dial, RangeAxis, RangeBar, SignedDial, StatusLight } from "@/components/helm/gauges";
 import { HelmKeys } from "@/components/helm/HelmKeys";
 import { Instrument } from "@/components/helm/Instrument";
 import { SignInForm } from "@/components/helm/SignIn";
@@ -75,17 +75,26 @@ export default async function Helm({ searchParams }: { searchParams: Promise<Dra
 
 /* ---------- Bearings: the row of readouts across the top ---------- */
 
-function Readout({ label, value, href, tone }: { label: string; value: React.ReactNode; href?: string; tone?: "alert" }) {
-  const inner = (
-    <>
-      <span className="readout-value data">{value}</span>
-      <span className="kicker">{label}</span>
-    </>
-  );
+function Readout({
+  label,
+  value,
+  href,
+  tone,
+  fraction,
+  size,
+}: {
+  label: string;
+  value: React.ReactNode;
+  href?: string;
+  tone?: "alert";
+  fraction?: number;
+  size?: "sm" | "md";
+}) {
+  const dial = <Dial value={value} label={label} fraction={fraction} tone={tone} size={size} />;
   return href ? (
-    <Link className={`readout${tone ? ` readout-${tone}` : ""}`} href={href} scroll={false}>{inner}</Link>
+    <Link className="readout" href={href} scroll={false}>{dial}</Link>
   ) : (
-    <div className="readout">{inner}</div>
+    <div className="readout">{dial}</div>
   );
 }
 
@@ -98,11 +107,12 @@ function Bearings({ o }: { o: Overview }) {
   const firstWaiting = o.hulls.find((h) => h.waiting > 0);
   return (
     <section className="bearings" aria-label="Bearings">
+      <div className="cluster">
       {o.user ? (
         <>
           <Readout label={o.hulls.length === 1 ? "Boat in the Marina" : "Boats in the Marina"} value={o.hulls.length} />
           <Readout label="Jobs logged" value={jobs} />
-          <Readout label="Signed by the shop" value={jobs ? `${Math.round((signed / jobs) * 100)}%` : "–"} />
+          <Readout label="Signed by the shop" value={jobs ? `${Math.round((signed / jobs) * 100)}%` : "–"} fraction={jobs ? signed / jobs : 0} />
           <Readout
             label="Waiting for a shop"
             value={waiting}
@@ -112,12 +122,13 @@ function Bearings({ o }: { o: Overview }) {
         </>
       ) : (
         <>
-          <Readout label="Market segments with a range" value={`${ranged.length} of ${o.segments.length}`} href={helmHref({ panel: "market" })} />
+          <Readout label="Segments with a range" value={`${ranged.length}/${o.segments.length}`} fraction={o.segments.length ? ranged.length / o.segments.length : 0} href={helmHref({ panel: "market" })} />
         </>
       )}
       <Readout label="Sales behind the ranges" value={sales} href={helmHref({ panel: "market" })} />
       {o.isShop && <Readout label="Waiting for your signature" value={o.shopWaiting} href={helmHref({ panel: "shop" })} tone={o.shopWaiting ? "alert" : undefined} />}
       {o.editor && <Readout label="Reader costs to review" value={o.editor.submissions} href={helmHref({ panel: "editor" })} tone={o.editor.submissions ? "alert" : undefined} />}
+      </div>
     </section>
   );
 }
@@ -295,7 +306,7 @@ function ShopPanel({ o }: { o: Overview }) {
   return (
     <section className="panel panel-shop" aria-labelledby="p-shop">
       <PanelHead id="p-shop" kicker="For shops" title="Your signature" />
-      <Readout label={o.shopWaiting === 1 ? "entry waiting" : "entries waiting"} value={o.shopWaiting} href={helmHref({ panel: "shop" })} tone={o.shopWaiting ? "alert" : undefined} />
+      <Readout size="sm" label={o.shopWaiting === 1 ? "entry waiting" : "entries waiting"} value={o.shopWaiting} href={helmHref({ panel: "shop" })} tone={o.shopWaiting ? "alert" : undefined} />
       <p className="soft-light">Work your shop did, logged by the owner or captain and waiting for you to confirm.</p>
     </section>
   );
@@ -312,10 +323,10 @@ function EditorPanel({ o }: { o: Overview }) {
         action={<Link className="btn-ghost" href={helmHref({ panel: "editor" })} scroll={false}>Open</Link>}
       />
       <div className="readout-grid">
-        <Readout label="Reader costs" value={e.submissions} href={helmHref({ panel: "editor" })} tone={e.submissions ? "alert" : undefined} />
-        <Readout label="Sales on record" value={e.sales} href={helmHref({ panel: "editor" })} />
-        <Readout label="Listings tracked" value={e.listings} href={helmHref({ panel: "editor" })} />
-        <Readout label="Vessels watched" value={e.watched} href={helmHref({ panel: "uscg" })} />
+        <Readout size="sm" label="Reader costs" value={e.submissions} href={helmHref({ panel: "editor" })} tone={e.submissions ? "alert" : undefined} />
+        <Readout size="sm" label="Sales on record" value={e.sales} href={helmHref({ panel: "editor" })} />
+        <Readout size="sm" label="Listings tracked" value={e.listings} href={helmHref({ panel: "editor" })} />
+        <Readout size="sm" label="Vessels watched" value={e.watched} href={helmHref({ panel: "uscg" })} />
       </div>
     </section>
   );

@@ -3,28 +3,65 @@
 import type { Segment } from "@/lib/helm/data";
 import { formatUsd } from "@/lib/valuation";
 
-/** A half-dial: how much of a boat's log the shops have signed. */
-export function SignedDial({ signed, jobs }: { signed: number; jobs: number }) {
-  const share = jobs ? signed / jobs : 0;
-  const r = 34;
-  const len = Math.PI * r;
+// A 270° dial face, open at the bottom like a tachometer.
+const R = 40;
+const SWEEP = 270;
+function polar(deg: number, r = R) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [50 + r * Math.cos(a), 50 + r * Math.sin(a)];
+}
+const START = -SWEEP / 2;
+function arc(fraction: number, r = R) {
+  const end = START + SWEEP * Math.max(0, Math.min(1, fraction));
+  const [x0, y0] = polar(START, r);
+  const [x1, y1] = polar(end, r);
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${end - START > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+
+/**
+ * One dial in the cluster. With a fraction the ring fills and a needle points
+ * at it; without one the face shows only its ticks, for a plain count.
+ */
+export function Dial({
+  value,
+  label,
+  fraction,
+  tone,
+  size = "md",
+}: {
+  value: React.ReactNode;
+  label: React.ReactNode;
+  fraction?: number;
+  tone?: "alert";
+  size?: "sm" | "md";
+}) {
+  const ticks = Array.from({ length: 11 }, (_, i) => START + (SWEEP / 10) * i);
+  const [nx, ny] = fraction != null ? polar(START + SWEEP * Math.max(0, Math.min(1, fraction)), R - 9) : [0, 0];
   return (
-    <figure className="dial" aria-label={`${signed} of ${jobs} jobs signed by the shop`}>
-      <svg viewBox="0 0 84 48" width="84" height="48" aria-hidden>
-        <path d={`M 8 42 A ${r} ${r} 0 0 1 76 42`} className="dial-track" />
-        <path d={`M 8 42 A ${r} ${r} 0 0 1 76 42`} className="dial-value" strokeDasharray={`${len * share} ${len}`} />
-        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-          const a = Math.PI * (1 - t);
-          return (
-            <line key={t} className="dial-tick" x1={42 + Math.cos(a) * 26} y1={42 - Math.sin(a) * 26} x2={42 + Math.cos(a) * 29} y2={42 - Math.sin(a) * 29} />
-          );
+    <figure className={`dial dial-${size}${tone ? ` dial-${tone}` : ""}`}>
+      <svg viewBox="0 0 100 92" aria-hidden>
+        <path d={arc(1)} className="dial-track" />
+        {ticks.map((t, i) => {
+          const [x0, y0] = polar(t, R - 7);
+          const [x1, y1] = polar(t, R - (i % 5 === 0 ? 13 : 10));
+          return <line key={t} className="dial-tick" x1={x0} y1={y0} x2={x1} y2={y1} />;
         })}
+        {fraction != null && fraction > 0 && <path d={arc(fraction)} className="dial-value" />}
+        {fraction != null && <line className="dial-needle" x1={50} y1={50} x2={nx} y2={ny} />}
+        {fraction != null && <circle className="dial-hub" cx={50} cy={50} r={2.6} />}
       </svg>
-      <figcaption>
-        <span className="data">{signed}/{jobs}</span>
-        <span className="kicker">signed</span>
-      </figcaption>
+      <span className="dial-read">{value}</span>
+      <figcaption>{label}</figcaption>
     </figure>
+  );
+}
+
+/** How much of a boat's log the shops have signed. */
+export function SignedDial({ signed, jobs }: { signed: number; jobs: number }) {
+  return (
+    <div className="signed-dial" aria-label={`${signed} of ${jobs} jobs signed by the shop`}>
+      <Dial size="sm" fraction={jobs ? signed / jobs : 0} value={`${signed}/${jobs}`} label="signed" />
+    </div>
   );
 }
 

@@ -39,7 +39,7 @@ export function Drawer({
       <aside className={`drawer${wide ? " drawer-wide" : ""}`} aria-labelledby="drawer-title">
         <header className="drawer-head">
           <div>
-            {kicker && <div className="label">{kicker}</div>}
+            {kicker && <div className="kicker">{kicker}</div>}
             <h2 id="drawer-title" ref={heading} tabIndex={-1}>
               {title}
             </h2>
