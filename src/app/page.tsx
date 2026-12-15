@@ -1,35 +1,322 @@
 import Link from "next/link";
+import { Drawer } from "@/components/helm/Drawer";
+import { drawerFor, SearchForm, type DrawerParams } from "@/components/helm/drawers";
+import { fmtDate, fmtHours, hullSpec } from "@/components/helm/format";
+import { CONFIDENCE, RangeAxis, RangeBar, SignedDial, StatusLight } from "@/components/helm/gauges";
+import { HelmKeys } from "@/components/helm/HelmKeys";
+import { Instrument } from "@/components/helm/Instrument";
+import { SignInForm } from "@/components/helm/SignIn";
+import { overview, type Overview } from "@/lib/helm/data";
+import { helmHref, isPanel, WIDE_PANELS } from "@/lib/helm/href";
+import { formatUsd } from "@/lib/valuation";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+const TODAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "America/New_York" });
+
+export default async function Helm({ searchParams }: { searchParams: Promise<DrawerParams> }) {
+  const sp = await searchParams;
+  const panel = isPanel(sp.panel) ? sp.panel : null;
+  const o = await overview();
+  const drawer = panel ? await drawerFor(panel, sp, o) : null;
+  const wide = !!panel && WIDE_PANELS.includes(panel);
+
   return (
-    <>
-      <h1>Deadrise</h1>
-      <p className="soft" style={{ maxWidth: "62ch" }}>
-        The working side of the journal. Owners and captains keep a log of their boats, the shops that do the work sign
-        each entry, and the market notes in Chart are built from sold figures that brokers agree to share.
-      </p>
-      <div className="grid" style={{ marginTop: 24 }}>
-        <div className="card">
-          <h3>The Marina</h3>
-          <p>Register your boat and keep its service log.</p>
-          <Link href="/marina">Open the Marina</Link>
+    <div className={`helm${panel ? " has-drawer" : ""}${wide ? " drawer-is-wide" : ""}`}>
+      <div className="console">
+        <header className="masthead">
+          <Link href="/" className="lockup" aria-label="Deadrise, A Maritime Journal" scroll={false}>
+            <span className="lockup-issue">Triannual · No. 01 · MMXXVI</span>
+            <span className="wordmark">DEADRISE</span>
+            <span className="descriptor">A Maritime Journal</span>
+          </Link>
+          <div className="mast-status">
+            <div className="kicker">{TODAY.format(new Date())}</div>
+            {o.user ? (
+              <form action="/auth/signout" method="post" className="row">
+                <span className="soft-light">{o.user.email}{o.isEditor ? " · editor" : ""}</span>
+                <button className="ghost small" type="submit">Sign out</button>
+              </form>
+            ) : (
+              <Link className="btn-ghost" href={helmHref({ panel: "signin" })} scroll={false}>Sign in</Link>
+            )}
+          </div>
+        </header>
+
+        {o.sample && <p className="sample-flag">Sample data. Every boat, shop and figure on this screen is invented, and nothing you enter is saved.</p>}
+        {!panel && sp.msg && <p className="flash flash-dark" role="status">{sp.msg}</p>}
+
+        <Bearings o={o} />
+
+        <div className="deck">
+          <MarinaPanel o={o} activeHull={panel === "hull" ? sp.id : undefined} />
+          <MarketPanel o={o} activeSeg={panel === "market" ? sp.seg : undefined} />
+          <SearchPanel o={o} />
+          <SoundingsPanel />
+          {o.isShop && <ShopPanel o={o} />}
+          {o.editor && <EditorPanel o={o} />}
         </div>
-        <div className="card">
-          <h3>Search the log</h3>
-          <p>What signed jobs cost, by engine and equipment.</p>
-          <Link href="/search">Search</Link>
-        </div>
-        <div className="card">
-          <h3>Market</h3>
-          <p>Value ranges by length, with how many sales stand behind each one.</p>
-          <Link href="/market">See the ranges</Link>
-        </div>
-        <div className="card">
-          <h3>Send a cost</h3>
-          <p>An install, a refit or a purchase, for Soundings.</p>
-          <Link href="/submit">Send one</Link>
-        </div>
+
+        <p className="helm-hint">
+          Click an instrument to glance at it. Double-click, or Open, to bring it up beside the helm. <kbd>Esc</kbd> puts it away,{" "}
+          <kbd>/</kbd> goes to the log search.
+        </p>
       </div>
+
+      {panel && drawer && (
+        <Drawer kicker={drawer.kicker} title={drawer.title} closeHref="/" wide={wide}>
+          {drawer.body}
+        </Drawer>
+      )}
+      <HelmKeys />
+    </div>
+  );
+}
+
+/* ---------- Bearings: the row of readouts across the top ---------- */
+
+function Readout({ label, value, href, tone }: { label: string; value: React.ReactNode; href?: string; tone?: "alert" }) {
+  const inner = (
+    <>
+      <span className="readout-value data">{value}</span>
+      <span className="kicker">{label}</span>
     </>
+  );
+  return href ? (
+    <Link className={`readout${tone ? ` readout-${tone}` : ""}`} href={href} scroll={false}>{inner}</Link>
+  ) : (
+    <div className="readout">{inner}</div>
+  );
+}
+
+function Bearings({ o }: { o: Overview }) {
+  const ranged = o.segments.filter((s) => s.median != null);
+  const sales = o.segments.reduce((n, s) => n + s.sales_count, 0);
+  const jobs = o.hulls.reduce((n, h) => n + h.jobs, 0);
+  const signed = o.hulls.reduce((n, h) => n + h.signed, 0);
+  const waiting = o.hulls.reduce((n, h) => n + h.waiting, 0);
+  const firstWaiting = o.hulls.find((h) => h.waiting > 0);
+  return (
+    <section className="bearings" aria-label="Bearings">
+      {o.user ? (
+        <>
+          <Readout label={o.hulls.length === 1 ? "Boat in the Marina" : "Boats in the Marina"} value={o.hulls.length} />
+          <Readout label="Jobs logged" value={jobs} />
+          <Readout label="Signed by the shop" value={jobs ? `${Math.round((signed / jobs) * 100)}%` : "–"} />
+          <Readout
+            label="Waiting for a shop"
+            value={waiting}
+            href={firstWaiting ? helmHref({ panel: "hull", id: firstWaiting.id }) : undefined}
+            tone={waiting ? "alert" : undefined}
+          />
+        </>
+      ) : (
+        <>
+          <Readout label="Market segments with a range" value={`${ranged.length} of ${o.segments.length}`} href={helmHref({ panel: "market" })} />
+        </>
+      )}
+      <Readout label="Sales behind the ranges" value={sales} href={helmHref({ panel: "market" })} />
+      {o.isShop && <Readout label="Waiting for your signature" value={o.shopWaiting} href={helmHref({ panel: "shop" })} tone={o.shopWaiting ? "alert" : undefined} />}
+      {o.editor && <Readout label="Reader costs to review" value={o.editor.submissions} href={helmHref({ panel: "editor" })} tone={o.editor.submissions ? "alert" : undefined} />}
+    </section>
+  );
+}
+
+/* ---------- Panels ---------- */
+
+function PanelHead({ id, kicker, title, action }: { id: string; kicker: string; title: string; action?: React.ReactNode }) {
+  return (
+    <header className="panel-head">
+      <div>
+        <div className="kicker">{kicker}</div>
+        <h2 id={id}>{title}</h2>
+      </div>
+      {action}
+    </header>
+  );
+}
+
+function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
+  return (
+    <section className="panel panel-marina" aria-labelledby="p-marina">
+      <PanelHead
+        id="p-marina"
+        kicker={o.user ? "Your boats" : "Owners and captains"}
+        title="The Marina"
+        action={o.user ? <Link className="btn-ghost" href={helmHref({ panel: "register" })} scroll={false}>Register a boat</Link> : undefined}
+      />
+      {!o.user ? (
+        <div className="panel-intro">
+          <p>
+            Keep each boat&apos;s service log in one place. The shops that do the work sign each entry, so the record holds up when
+            the boat changes hands.
+          </p>
+          <SignInForm next="/" compact />
+          <ol className="course">
+            <li><strong>Log the work</strong>Owner or captain enters the job, the hours and what it cost.</li>
+            <li><strong>The shop signs</strong>The yard or engine shop that did it confirms the entry from its own account.</li>
+            <li><strong>The record travels</strong>A signed log goes with the boat when she is sold, costs shown only where you choose.</li>
+          </ol>
+        </div>
+      ) : o.hulls.length === 0 ? (
+        <div className="panel-intro">
+          <p>No boats yet. Register the first one and its service log starts from there.</p>
+          <Link className="btn" href={helmHref({ panel: "register" })} scroll={false}>Register a boat</Link>
+        </div>
+      ) : (
+        <div className="hulls">
+          {o.hulls.map((h) => (
+            <Instrument
+              key={h.id}
+              href={helmHref({ panel: "hull", id: h.id })}
+              kicker={h.role === "owner" ? "Owner" : "Captain"}
+              title={h.name}
+              active={activeHull === h.id}
+              peek={
+                h.recent.length ? (
+                  <ol className="peek-log">
+                    {h.recent.map((e) => (
+                      <li key={e.id}>
+                        <span className="data">{fmtDate(e.performed_on)}</span>
+                        <span className="peek-job">{e.job}</span>
+                        <StatusLight status={e.status} />
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="soft-light">Nothing logged yet.</p>
+                )
+              }
+            >
+              <p className="hull-spec">{hullSpec(h)}</p>
+              <div className="hull-gauges">
+                <SignedDial signed={h.signed} jobs={h.jobs} />
+                <dl className="readings">
+                  <div><dt>Hours</dt><dd className="data">{fmtHours(h.hours)}</dd></div>
+                  <div><dt>Last work</dt><dd>{fmtDate(h.lastOn)}</dd></div>
+                  <div><dt>Logged spend</dt><dd className="data">{formatUsd(h.spend)}</dd></div>
+                </dl>
+              </div>
+              {h.waiting > 0 && (
+                <p className="hull-alert">
+                  <StatusLight status="awaiting_signature" /> {h.waiting} {h.waiting === 1 ? "entry" : "entries"}
+                </p>
+              )}
+            </Instrument>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MarketPanel({ o, activeSeg }: { o: Overview; activeSeg?: string }) {
+  return (
+    <section className="panel panel-market" aria-labelledby="p-market">
+      <PanelHead
+        id="p-market"
+        kicker="Sold, last 24 months"
+        title="Market"
+        action={<Link className="btn-ghost" href={helmHref({ panel: "market" })} scroll={false}>Open</Link>}
+      />
+      {o.segmentsError && <p className="flash flash-dark">{o.segmentsError}</p>}
+      {o.segments.length === 0 ? (
+        <p className="soft-light">No sales recorded yet. Ranges appear here as brokers and owners report them.</p>
+      ) : (
+        <>
+          <RangeAxis />
+          <div className="segrows">
+            {o.segments.map((s) => {
+              const key = `${s.hull_type}|${s.band}`;
+              return (
+                <Instrument
+                  key={key}
+                  variant="row"
+                  href={helmHref({ panel: "market", seg: key })}
+                  title={s.hull_type}
+                  kicker={s.band}
+                  active={activeSeg === key}
+                  peek={
+                    s.median != null ? (
+                      <p>
+                        Middle half <span className="data">{formatUsd(s.p25)}</span> to <span className="data">{formatUsd(s.p75)}</span>, median{" "}
+                        <span className="data">{formatUsd(s.median)}</span>. {s.sales_count} sales, {CONFIDENCE[s.confidence].toLowerCase()} confidence.
+                      </p>
+                    ) : (
+                      <p>{s.sales_count} of the five sales needed before a range is shown.</p>
+                    )
+                  }
+                >
+                  <RangeBar s={s} />
+                  <span className="seg-median data">{s.median != null ? formatUsd(s.median) : `${s.sales_count}/5`}</span>
+                </Instrument>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <p className="panel-foot">Bar: middle half of sales. Mark: median. Brighter bars stand on more sales.</p>
+    </section>
+  );
+}
+
+function SearchPanel({ o }: { o: Overview }) {
+  const tries = ["CAT C32", "Seakeeper 16", "Radar", "Bottom paint"];
+  return (
+    <section className="panel panel-search" aria-labelledby="p-search">
+      <PanelHead id="p-search" kicker="Signed work, every boat" title="Search the log" />
+      <SearchForm id="log-search" />
+      <p className="soft-light">
+        What a job costs and how long a boat is out, from entries the shops have signed.
+        {o.user ? "" : " Members only."}
+      </p>
+      <div className="chips">
+        {tries.map((t) => (
+          <Link key={t} href={helmHref({ panel: "search", q: t })} scroll={false}>{t}</Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SoundingsPanel() {
+  return (
+    <section className="panel panel-soundings" aria-labelledby="p-soundings">
+      <PanelHead id="p-soundings" kicker="Soundings" title="Tell us what you paid" />
+      <p className="soft-light">
+        An install, a refit or a purchase. The editors check each one and print it in Soundings without your name. No account needed.
+      </p>
+      <Link className="btn" href={helmHref({ panel: "soundings" })} scroll={false}>Send a cost</Link>
+    </section>
+  );
+}
+
+function ShopPanel({ o }: { o: Overview }) {
+  return (
+    <section className="panel panel-shop" aria-labelledby="p-shop">
+      <PanelHead id="p-shop" kicker="For shops" title="Your signature" />
+      <Readout label={o.shopWaiting === 1 ? "entry waiting" : "entries waiting"} value={o.shopWaiting} href={helmHref({ panel: "shop" })} tone={o.shopWaiting ? "alert" : undefined} />
+      <p className="soft-light">Work your shop did, logged by the owner or captain and waiting for you to confirm.</p>
+    </section>
+  );
+}
+
+function EditorPanel({ o }: { o: Overview }) {
+  const e = o.editor!;
+  return (
+    <section className="panel panel-editor" aria-labelledby="p-editor">
+      <PanelHead
+        id="p-editor"
+        kicker="Editors"
+        title="Editor's desk"
+        action={<Link className="btn-ghost" href={helmHref({ panel: "editor" })} scroll={false}>Open</Link>}
+      />
+      <div className="readout-grid">
+        <Readout label="Reader costs" value={e.submissions} href={helmHref({ panel: "editor" })} tone={e.submissions ? "alert" : undefined} />
+        <Readout label="Sales on record" value={e.sales} href={helmHref({ panel: "editor" })} />
+        <Readout label="Listings tracked" value={e.listings} href={helmHref({ panel: "editor" })} />
+        <Readout label="Vessels watched" value={e.watched} href={helmHref({ panel: "uscg" })} />
+      </div>
+    </section>
   );
 }

@@ -6,9 +6,10 @@ import { z } from "zod";
 import { parseBrokerCsv, VERIFICATIONS } from "@/lib/brokerCsv";
 import { fields, firstError } from "@/lib/forms";
 import { HULL_TYPES } from "@/lib/segments";
+import { helmHref } from "@/lib/helm/href";
 import { requireEditor } from "@/lib/supabase/server";
 
-const back = (msg: string): never => redirect(`/editor?msg=${encodeURIComponent(msg)}`);
+const back = (msg: string): never => redirect(helmHref({ panel: "editor", msg }));
 
 export async function reviewSubmission(form: FormData) {
   const { db } = await requireEditor();
@@ -18,7 +19,7 @@ export async function reviewSubmission(form: FormData) {
     .update({ status, editor_note: String(form.get("note") ?? "").trim() || null })
     .eq("id", String(form.get("id")));
   if (error) back(error.message);
-  revalidatePath("/editor");
+  revalidatePath("/");
 }
 
 const saleForm = z.object({
@@ -43,7 +44,7 @@ export async function addSale(form: FormData) {
   if (!parsed.success) back(firstError(parsed.error));
   const { error } = await db.from("sales").insert(parsed.data!);
   if (error) back(error.message);
-  revalidatePath("/editor");
+  revalidatePath("/");
   back("Sale recorded.");
 }
 
@@ -73,7 +74,7 @@ export async function addListing(form: FormData) {
   if (!parsed.success) back(firstError(parsed.error));
   const { error } = await db.from("listings").insert(parsed.data!);
   if (error) back(error.message);
-  revalidatePath("/editor");
+  revalidatePath("/");
   back("Listing added.");
 }
 
@@ -89,7 +90,7 @@ export async function addPriceChange(form: FormData) {
   if (["listed", "under contract", "sold", "withdrawn"].includes(status)) {
     await db.from("listings").update({ status }).eq("id", listing_id);
   }
-  revalidatePath("/editor");
+  revalidatePath("/");
   back("Price change recorded.");
 }
 
@@ -126,7 +127,6 @@ export async function importBrokerFile(form: FormData) {
     await db.from("import_batches").delete().eq("id", batch!.id);
     back(error.message);
   }
-  revalidatePath("/editor");
-  revalidatePath("/market");
+  revalidatePath("/");
   back(`Imported ${rows.length} sale${rows.length === 1 ? "" : "s"} from ${source}.${errors.length ? ` Skipped ${errors.length} row(s) that could not be read.` : ""}${ignored}`);
 }

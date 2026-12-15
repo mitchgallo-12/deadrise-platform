@@ -12,5 +12,5 @@ export async function GET(request: NextRequest) {
     const { error } = await db.auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
   }
-  return NextResponse.redirect(new URL("/login?error=That+link+has+expired.+Send+a+new+one.", url.origin));
+  return NextResponse.redirect(new URL("/?panel=signin&error=That+link+has+expired.+Send+a+new+one.", url.origin));
 }

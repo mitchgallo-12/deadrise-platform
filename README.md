@@ -11,15 +11,35 @@ spreadsheets rather than automated feeds. Nothing scrapes listing sites.
 
 ## What it does
 
-| Page | Who | What |
+The site is one screen, laid out like a helm. Everything a member needs is on
+the console at a glance: their boats with a dial for how much of each log the
+shops have signed, the market ranges as bars on one scale, the log search,
+Soundings, and the shop and editor desks for those who have them. Click an
+instrument to see a little more in place; double-click it, or press Open, and
+its detail comes up in a drawer beside the console. Esc puts the drawer away
+and `/` jumps to the log search.
+
+Each drawer has its own address (`/?panel=hull&id=…`), so it can be linked to,
+refreshed and closed with Back. The old page addresses redirect to their drawer.
+
+| Drawer | Who | What |
 | --- | --- | --- |
-| `/marina` | Owners, captains | Register a boat, keep its service log, choose whether buyers see each cost |
-| `/shop` | Yards, engine shops, surveyors | Sign or decline the entries that name their shop |
-| `/search` | Members | What signed jobs cost, by engine or equipment, shown only as aggregates of three or more jobs |
-| `/market` | Anyone | Middle-half price ranges by type and length, withheld below five sales, with a confidence label |
-| `/submit` | Anyone | Send a cost for Soundings, no account needed |
-| `/editor` | Editors | Review reader costs, record sales, import a broker CSV, track listings and price changes |
-| `/editor/uscg` | Editors | Look up documented vessels in the Coast Guard's PSIX service, watch them weekly, link them to Marina hulls |
+| `hull` | Owners, captains | One boat's service log, Coast Guard record and the form to log work; choose whether buyers see each cost |
+| `register` | Owners, captains | Register a boat |
+| `shop` | Yards, engine shops, surveyors | Sign or decline the entries that name their shop |
+| `search` | Members | What signed jobs cost, by engine or equipment, shown only as aggregates of three or more jobs |
+| `market` | Anyone | Middle-half price ranges by type and length, withheld below five sales, with a confidence label |
+| `soundings` | Anyone | Send a cost for Soundings, no account needed |
+| `editor` | Editors | Review reader costs, record sales, import a broker CSV, track listings and price changes |
+| `uscg` | Editors | Look up documented vessels in the Coast Guard's PSIX service, watch them weekly, link them to Marina hulls |
+| `signin` | Anyone | Email-link sign-in |
+
+### Trying it without a database
+
+`DEADRISE_SAMPLE=1 npm run dev` runs the helm on invented sample data, signed in
+as an owner who is also a shop and an editor. `DEADRISE_SAMPLE=visitor` shows
+what someone who has not signed in sees. Nothing can be saved in sample mode.
+Never set it on the live site.
 
 ## How the data is protected
 
