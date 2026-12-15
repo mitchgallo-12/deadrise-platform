@@ -2,9 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { entryForm, fields, firstError, hullForm, shopForm } from "@/lib/forms";
+import { builderForm, entryForm, fields, firstError, hullForm, inquiryForm, offerForm, shopForm } from "@/lib/forms";
 import { helmHref } from "@/lib/helm/href";
 import { requireUser } from "@/lib/supabase/server";
+
+type Db = Awaited<ReturnType<typeof requireUser>>["db"];
+
+/** The builder's id, adding the builder to the list if nobody has yet. Matching ignores case. */
+async function builderId(db: Db, name: string): Promise<string> {
+  const pattern = name.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data: found } = await db.from("builders").select("id").ilike("name", pattern).limit(1).maybeSingle();
+  if (found) return found.id as string;
+  const { data, error } = await db.from("builders").insert({ name }).select("id").single();
+  if (error?.code === "23505") {
+    // Someone added it a moment ago, in different case.
+    const { data: again } = await db.from("builders").select("id").ilike("name", pattern).limit(1).maybeSingle();
+    if (again) return again.id as string;
+  }
+  if (error) throw new Error(error.message);
+  return data!.id as string;
+}
 
 // Each form lives in a drawer on the helm; send the answer back to that drawer.
 const back = (path: string, msg: string) => redirect(`${path}&msg=${encodeURIComponent(msg)}`);
@@ -15,7 +32,16 @@ export async function addHull(form: FormData) {
   const { db } = await requireUser();
   const parsed = hullForm.safeParse(fields(form));
   if (!parsed.success) back(REGISTER, firstError(parsed.error));
-  const { data, error } = await db.from("hulls").insert(parsed.data!).select("id").single();
+  const builder = (form.get("builder") as string | null)?.trim().slice(0, 80) || null;
+  let builder_id: string | null = null;
+  if (builder) {
+    try {
+      builder_id = await builderId(db, builder);
+    } catch (e) {
+      back(REGISTER, (e as Error).message);
+    }
+  }
+  const { data, error } = await db.from("hulls").insert({ ...parsed.data!, builder_id }).select("id").single();
   if (error) back(REGISTER, error.message);
   revalidatePath("/");
   back(hullPath(data!.id), "Registered. Its service log starts here.");
@@ -55,6 +81,61 @@ export async function addEntry(hullId: string, form: FormData) {
 export async function setCostVisible(hullId: string, entryId: string, visible: boolean) {
   const { db } = await requireUser(hullPath(hullId));
   const { error } = await db.from("service_entries").update({ cost_visible_to_buyers: visible }).eq("id", entryId);
+  if (error) back(hullPath(hullId), error.message);
+  revalidatePath("/");
+}
+
+export async function setBuilder(hullId: string, form: FormData) {
+  const path = hullPath(hullId);
+  const { db } = await requireUser(path);
+  const parsed = builderForm.safeParse(fields(form));
+  if (!parsed.success) back(path, firstError(parsed.error));
+  let id: string | null = null;
+  try {
+    id = await builderId(db, parsed.data!.builder);
+  } catch (e) {
+    back(path, (e as Error).message);
+  }
+  const { error } = await db.from("hulls").update({ builder_id: id }).eq("id", hullId);
+  if (error) back(path, error.message);
+  revalidatePath("/");
+  back(path, "Builder saved.");
+}
+
+/** Put the boat forward to members with similar boats, or change how it is offered. */
+export async function setOffer(hullId: string, form: FormData) {
+  const path = hullPath(hullId);
+  const { db } = await requireUser(path);
+  const parsed = offerForm.safeParse(fields(form));
+  if (!parsed.success) back(path, firstError(parsed.error));
+  const { error } = await db.from("hull_offers").upsert({ hull_id: hullId, ...parsed.data! }, { onConflict: "hull_id" });
+  if (error) back(path, error.message);
+  revalidatePath("/");
+  back(path, "Offered. Members with boats like her will see her under You might like.");
+}
+
+export async function withdrawOffer(hullId: string) {
+  const path = hullPath(hullId);
+  const { db } = await requireUser(path);
+  const { error } = await db.from("hull_offers").delete().eq("hull_id", hullId);
+  if (error) back(path, error.message);
+  revalidatePath("/");
+  back(path, "Withdrawn. She no longer shows to other members.");
+}
+
+export async function askAboutBoat(hullId: string, form: FormData) {
+  const path = helmHref({ panel: "likes", ask: hullId });
+  const { db } = await requireUser(path);
+  const parsed = inquiryForm.safeParse(fields(form));
+  if (!parsed.success) back(path, firstError(parsed.error));
+  const { error } = await db.from("offer_inquiries").insert({ hull_id: hullId, ...parsed.data! });
+  if (error) back(path, error.code === "42501" ? "That boat is no longer offered." : error.message);
+  back(helmHref({ panel: "likes" }), "Sent. The owner has your message and how to reach you.");
+}
+
+export async function dismissInquiry(hullId: string, inquiryId: string) {
+  const { db } = await requireUser(hullPath(hullId));
+  const { error } = await db.from("offer_inquiries").delete().eq("id", inquiryId);
   if (error) back(hullPath(hullId), error.message);
   revalidatePath("/");
 }

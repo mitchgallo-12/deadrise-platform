@@ -4,12 +4,15 @@
 import Link from "next/link";
 import { addListing, addPriceChange, addSale, importBrokerFile, reviewSubmission } from "@/app/editor/actions";
 import { linkHull, setWatch, trackPsixVessel } from "@/app/editor/uscg/actions";
-import { addEntry, addHull, setCostVisible } from "@/app/marina/actions";
+import { addEntry, addHull, askAboutBoat, dismissInquiry, setBuilder, setCostVisible, setOffer, withdrawOffer } from "@/app/marina/actions";
 import { signEntry } from "@/app/shop/actions";
 import { sendCost } from "@/app/submit/actions";
 import { VERIFICATIONS } from "@/lib/brokerCsv";
-import { editorDesk, hullDetail, market, searchLog, shopQueue, uscgDesk, type HullBasics, type Overview } from "@/lib/helm/data";
+import { editorDesk, hullDetail, market, searchLog, shopQueue, uscgDesk, type HullBasics, type HullOffer, type Inquiry, type Overview } from "@/lib/helm/data";
 import { helmHref, type Panel } from "@/lib/helm/href";
+import { OFFER_STATUSES } from "@/lib/forms";
+import { yachtWorldSearches } from "@/lib/listings/links";
+import { suggestionReasons, type Suggestion } from "@/lib/listings/suggest";
 import { summariseLog } from "@/lib/helm/summary";
 import { displacementFootnote, formatDisplacement, LOAD_CONDITION_LABELS, LOAD_CONDITIONS } from "@/lib/hullWeight";
 import { HULL_TYPES, JOB_CATEGORIES, SHOP_KINDS } from "@/lib/segments";
@@ -58,6 +61,8 @@ export async function drawerFor(panel: Panel, sp: DrawerParams, o: Overview): Pr
       return uscgDrawer(sp);
     case "signin":
       return signinDrawer(sp, o);
+    case "likes":
+      return o.user ? likesDrawer(sp, o) : needsAccount(here, "Suggestions are drawn from the boats in your Marina.");
   }
 }
 
@@ -72,6 +77,7 @@ function HullSpecs({ hull }: { hull: HullBasics }) {
   };
   const shown = formatDisplacement(weight);
   const rows: [string, string][] = [
+    ...(hull.builder ? ([["Builder", hull.builder]] as [string, string][]) : []),
     ["Length", `${hull.length_ft} ft`],
     ["Year", String(hull.year)],
     ...(shown ? ([["Displacement", shown]] as [string, string][]) : []),
@@ -99,7 +105,7 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
   if (!o.user) return needsAccount(here, "A boat's log is kept for its owners and captains.");
   const d = sp.id ? await hullDetail(sp.id) : null;
   if (!d) return { title: "Not found", body: <p className="empty">That boat is not in your Marina, or the link has changed.</p> };
-  const { hull, entries, shops, uscg } = d;
+  const { hull, entries, shops, uscg, isOwner, offer, inquiries, builders } = d;
   const s = summariseLog(entries);
   const add = addEntry.bind(null, hull.id);
 
@@ -204,6 +210,14 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
           </form>
         </details>
 
+        <h3>Offering her</h3>
+        {isOwner ? (
+          <OfferSection hullId={hull.id} builder={hull.builder ?? null} offer={offer} inquiries={inquiries} builders={builders} />
+        ) : (
+          <p className="soft">Only her owners can offer her to other members.</p>
+        )}
+        <YachtWorldLinks hull={hull} />
+
         {uscg.length > 0 && (
           <>
             <h3>Coast Guard documentation</h3>
@@ -239,6 +253,7 @@ function registerDrawer(sp: DrawerParams): DrawerContent {
               {HULL_TYPES.map((t) => <option key={t}>{t}</option>)}
             </select>
           </label>
+          <label>Builder<input name="builder" maxLength={80} placeholder="Jarrett Bay" /></label>
           <label>Length, ft<input name="length_ft" type="number" step="0.1" min={10} max={300} required /></label>
           <label>Year<input name="year" type="number" min={1900} max={2100} required /></label>
           <label>Engine make<input name="engine_make" placeholder="CAT" /></label>
@@ -267,6 +282,174 @@ function registerDrawer(sp: DrawerParams): DrawerContent {
       </>
     ),
   };
+}
+
+function BuilderList({ id, builders }: { id: string; builders: string[] }) {
+  return (
+    <datalist id={id}>
+      {builders.map((b) => <option key={b} value={b} />)}
+    </datalist>
+  );
+}
+
+function OfferSection({
+  hullId,
+  builder,
+  offer,
+  inquiries,
+  builders,
+}: {
+  hullId: string;
+  builder: string | null;
+  offer: HullOffer | null;
+  inquiries: Inquiry[];
+  builders: string[];
+}) {
+  return (
+    <>
+      {!builder && (
+        <form action={setBuilder.bind(null, hullId)} className="row">
+          <label>
+            Builder
+            <input name="builder" list="builder-list" maxLength={80} required placeholder="Jarrett Bay" />
+          </label>
+          <BuilderList id="builder-list" builders={builders} />
+          <button className="ghost small" type="submit">Save</button>
+          <span className="note">Suggestions match on builder first, so add it if you know it.</span>
+        </form>
+      )}
+      {offer ? (
+        <p className="soft">
+          {offer.status === "for sale" ? "For sale" : "Open to offers"}
+          {offer.asking_usd != null && <>, asking <span className="data">{formatUsd(offer.asking_usd)}</span></>} since {fmtDate(offer.created_at)}.
+          Members whose boats are like her see her under You might like{offer.show_name ? "" : ", without her name"}.
+        </p>
+      ) : (
+        <p className="soft">
+          She is private. Offer her and members with similar boats see her builder, size, year, engines, home port and your note,
+          never her log or her Coast Guard record. They can send you a message; you decide whether to answer.
+        </p>
+      )}
+      <details className="fold" open={!offer}>
+        <summary>{offer ? "Change how she is offered" : "Offer her to members"}</summary>
+        <form action={setOffer.bind(null, hullId)} className="grid">
+          <label>
+            How
+            <select name="status" defaultValue={offer?.status ?? "open to offers"}>
+              {OFFER_STATUSES.map((st) => <option key={st}>{st}</option>)}
+            </select>
+          </label>
+          <label>Asking, $<input name="asking_usd" inputMode="decimal" defaultValue={offer?.asking_usd ?? ""} placeholder="Leave blank to talk price" /></label>
+          <label className="full">Note to members<textarea name="note" maxLength={1000} defaultValue={offer?.note ?? ""} /></label>
+          <label className="check"><input type="checkbox" name="show_name" defaultChecked={offer?.show_name ?? true} /> Show her name</label>
+          <div><button type="submit">{offer ? "Save" : "Offer her"}</button></div>
+        </form>
+        {offer && (
+          <form action={withdrawOffer.bind(null, hullId)}>
+            <button className="ghost small" type="submit">Withdraw her</button>
+          </form>
+        )}
+      </details>
+      {inquiries.length > 0 && (
+        <>
+          <h4>Members asking about her</h4>
+          <ol className="log">
+            {inquiries.map((q) => (
+              <li key={q.id}>
+                <p><span className="data">{fmtDate(q.created_at)}</span> {q.message}</p>
+                <p className="note">Reach them at {q.contact}</p>
+                <form action={dismissInquiry.bind(null, hullId, q.id)}>
+                  <button className="ghost small" type="submit">Clear</button>
+                </form>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Plain links to YachtWorld's own search. Nothing is fetched or stored from it. */
+function YachtWorldLinks({ hull }: { hull: { builder?: string | null; hull_type: string; length_ft: number; year: number } }) {
+  return (
+    <div className="outbound">
+      <span className="note">Similar boats on YachtWorld</span>
+      <ul className="chips">
+        {yachtWorldSearches(hull).map((l) => (
+          <li key={l.href}>
+            <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label} ↗</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ---------- You might like ---------- */
+
+function likesDrawer(sp: DrawerParams, o: Overview): DrawerContent {
+  const items = o.suggestions;
+  return {
+    kicker: "From members' boats",
+    title: "You might like",
+    body: (
+      <>
+        <Flash msg={sp.msg ?? o.suggestionsError ?? undefined} />
+        <p className="soft">
+          Boats other members have offered that resemble one of yours, by builder, type, length, year and engines. Every one was put
+          forward by her owner. Nothing here is copied from a listing site.
+        </p>
+        {items.length === 0 ? (
+          <p className="empty">No member has offered a boat like yours yet. Until one does, the searches under each of your boats go straight to YachtWorld.</p>
+        ) : (
+          <ol className="likes">
+            {items.map((x) => (
+              <li key={x.hull_id} className={sp.ask === x.hull_id ? "is-active" : undefined}>
+                <SuggestionCard s={x} />
+                <details className="fold" open={sp.ask === x.hull_id}>
+                  <summary>Ask the owner</summary>
+                  <form action={askAboutBoat.bind(null, x.hull_id)} className="grid">
+                    <label className="full">Message<textarea name="message" required minLength={3} maxLength={2000} /></label>
+                    <label className="full">How they can reach you<input name="contact" required maxLength={200} defaultValue={o.user?.email ?? ""} /></label>
+                    <div><button type="submit">Send</button></div>
+                    <p className="note full">The owner sees your message and this contact, nothing else from your account.</p>
+                  </form>
+                </details>
+              </li>
+            ))}
+          </ol>
+        )}
+        <h3>Search YachtWorld for boats like yours</h3>
+        {o.hulls.length === 0 ? (
+          <p className="empty">Register a boat and searches for boats like her appear here.</p>
+        ) : (
+          o.hulls.map((h) => (
+            <div key={h.id}>
+              <h4>{h.name}</h4>
+              <YachtWorldLinks hull={h} />
+            </div>
+          ))
+        )}
+      </>
+    ),
+  };
+}
+
+export function SuggestionCard({ s }: { s: Suggestion }) {
+  const engine = s.engine_make ? `${s.engine_count > 1 ? `${s.engine_count} × ` : ""}${s.engine_make} ${s.engine_model ?? ""}`.trim() : null;
+  return (
+    <div className="like">
+      <div className="kicker">{s.status === "for sale" ? "For sale" : "Open to offers"}{s.home_port ? ` · ${s.home_port}` : ""}</div>
+      <div className="like-title">
+        {s.name ?? "Name withheld"}
+        <span className="data">{s.asking_usd != null ? formatUsd(s.asking_usd) : "Price on asking"}</span>
+      </div>
+      <p className="hull-spec">{[s.builder, `${s.length_ft} ft ${s.hull_type}, ${s.year}`, engine].filter(Boolean).join(" · ")}</p>
+      <p className="note">{suggestionReasons(s)}.</p>
+      {s.note && <p className="soft">{s.note}</p>}
+    </div>
+  );
 }
 
 /* ---------- Market ---------- */

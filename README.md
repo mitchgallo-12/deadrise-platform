@@ -33,6 +33,7 @@ refreshed and closed with Back. The old page addresses redirect to their drawer.
 | `editor` | Editors | Review reader costs, record sales, import a broker CSV, track listings and price changes |
 | `uscg` | Editors | Look up documented vessels in the Coast Guard's PSIX service, watch them weekly, link them to Marina hulls |
 | `signin` | Anyone | Email-link sign-in |
+| `likes` | Members | You might like: boats other members have offered that resemble yours, a way to message their owners, and YachtWorld searches for boats like each of yours |
 
 ### Trying it without a database
 
@@ -85,6 +86,27 @@ the website does. The rules are tested in `tests/db.test.ts`.
 To put it online, import the repository into [Vercel](https://vercel.com), add
 the three variables from `.env.example`, and set `NEXT_PUBLIC_SITE_URL` to the
 live address.
+
+## You might like
+
+An owner can offer a boat from her drawer, as *for sale* or *open to offers*,
+with an optional asking price and note. Until then she stays private. Once
+offered, members whose own boats resemble her see her builder, size, year,
+engines, home port, asking price and note (her name too, unless the owner
+withholds it), never her log or Coast Guard record. They can send the owner a
+message with a way to reach them; the owner sees it in her drawer.
+
+Matching happens in `suggested_boats()`: each offered boat is paired with the
+member's boat it is closest to, scored on builder, type, length, year and
+engine make. The words for why are in `src/lib/listings/suggest.ts`.
+
+**Nothing is taken from listing sites.** Boats Group's terms (YachtWorld, Boat
+Trader, boats.com) forbid copying or monitoring their listings by automated or
+manual means, and their robots.txt bars marine search engines. So the site only
+builds plain links to YachtWorld's own search pages, filtered to the builder,
+type, length and year of each boat in the Marina (`src/lib/listings/links.ts`).
+Nothing is fetched or stored from them. Showing other sites' listings needs a
+licence (Boats Group's inventory API) or brokers sending their own feeds.
 
 ## Broker spreadsheets
 

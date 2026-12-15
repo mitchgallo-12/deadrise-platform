@@ -110,3 +110,27 @@ export function firstError(err: z.ZodError): string {
   const i = err.issues[0];
   return i ? `${i.path.join(".") || "form"}: ${i.message}` : "Something in the form is not right.";
 }
+
+export const OFFER_STATUSES = ["for sale", "open to offers"] as const;
+
+/** An owner putting their boat forward to other members. */
+export const offerForm = z.object({
+  status: z.enum(OFFER_STATUSES),
+  asking_usd: optionalNumber(z.number().min(1000, "Asking price in dollars, 1,000 or more").max(200_000_000)),
+  note: text(1000),
+  // A checkbox sends "on" when ticked and nothing when not.
+  show_name: z
+    .string()
+    .optional()
+    .transform((v) => v === "on"),
+});
+
+export const builderForm = z.object({
+  builder: z.string().trim().min(2, "Give the builder's name").max(80),
+});
+
+/** A member asking an owner about a boat that is offered. */
+export const inquiryForm = z.object({
+  contact: z.string().trim().min(3, "Say how the owner can reach you").max(200),
+  message: z.string().trim().min(3, "Write a line to the owner").max(2000),
+});

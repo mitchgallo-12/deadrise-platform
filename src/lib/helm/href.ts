@@ -1,7 +1,7 @@
 // Every view on the site is a panel on the helm, addressed by the query string,
 // so a drawer can be opened, shared and closed without leaving the page.
 
-export const PANELS = ["hull", "register", "market", "search", "soundings", "shop", "editor", "uscg", "signin"] as const;
+export const PANELS = ["hull", "register", "market", "search", "soundings", "shop", "editor", "uscg", "signin", "likes"] as const;
 export type Panel = (typeof PANELS)[number];
 
 export function isPanel(p: string | undefined): p is Panel {
