@@ -1,6 +1,7 @@
 // Validation for the forms people fill in. The database enforces the same
 // limits; these give a readable message before a round trip.
 import { z } from "zod";
+import { LOAD_CONDITIONS } from "./hullWeight";
 import { HULL_TYPES, JOB_CATEGORIES, SHOP_KINDS } from "./segments";
 
 const text = (max: number) =>
@@ -46,7 +47,21 @@ export const hullForm = z.object({
   hin: text(20),
   builder_hull_no: text(20),
   home_port: text(80),
-});
+  // Builder-stated weight. A weight without a stated load is saved as
+  // "unknown"; a load or source without a weight is dropped.
+  displacement_lb: z
+    .string()
+    .optional()
+    .transform((v) => v ?? "")
+    .pipe(optionalNumber(z.number().int("Weight in whole pounds").min(500, "Weight in pounds, 500 or more").max(2_000_000))),
+  displacement_condition: z.enum(LOAD_CONDITIONS).or(z.literal("")).optional(),
+  displacement_source: text(200).optional(),
+}).transform(({ displacement_condition, displacement_source, ...h }) => ({
+  ...h,
+  displacement_lb: h.displacement_lb ?? null,
+  displacement_condition: h.displacement_lb == null ? null : displacement_condition || "unknown",
+  displacement_source: h.displacement_lb == null ? null : (displacement_source ?? null),
+}));
 
 export const entryForm = z.object({
   performed_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),

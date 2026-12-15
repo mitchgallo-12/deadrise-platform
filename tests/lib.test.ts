@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { hullForm } from "../src/lib/forms";
+import { LOAD_CONDITIONS, displacementFootnote, formatDisplacement } from "../src/lib/hullWeight";
 import { parseBrokerCsv, parseDate, parseLength, parseMoney } from "../src/lib/brokerCsv";
 import { lengthBand } from "../src/lib/segments";
 import { confidenceFor, formatUsd, hoursLadder, valueRange } from "../src/lib/valuation";
@@ -104,5 +108,48 @@ describe("broker spreadsheet import", () => {
 describe("money format", () => {
   it("shows millions and dollars", () => {
     expect([3_180_000, 14_800, null].map(formatUsd)).toEqual(["$3.18M", "$14,800", "–"]);
+  });
+});
+
+describe("hull weight", () => {
+  const base = {
+    name: "Sample", hull_type: "convertible", length_ft: "61", year: "2016", engine_make: "", engine_model: "",
+    engine_count: "2", equipment: "", hin: "", builder_hull_no: "", home_port: "",
+  };
+
+  it("is optional", () => {
+    const r = hullForm.parse(base);
+    expect(r).toMatchObject({ displacement_lb: null, displacement_condition: null, displacement_source: null });
+  });
+
+  it("saves a weight with no stated load as unknown", () => {
+    const r = hullForm.parse({ ...base, displacement_lb: "68,500", displacement_condition: "" });
+    expect(r).toMatchObject({ displacement_lb: 68_500, displacement_condition: "unknown", displacement_source: null });
+  });
+
+  it("drops a load or source given without a weight", () => {
+    const r = hullForm.parse({ ...base, displacement_lb: "", displacement_condition: "dry", displacement_source: "Spec sheet" });
+    expect(r).toMatchObject({ displacement_lb: null, displacement_condition: null, displacement_source: null });
+  });
+
+  it("rejects fractions and tiny figures", () => {
+    expect(hullForm.safeParse({ ...base, displacement_lb: "68500.5" }).success).toBe(false);
+    expect(hullForm.safeParse({ ...base, displacement_lb: "68" }).success).toBe(false);
+  });
+
+  it("formats with an asterisk and a footnote naming the load", () => {
+    const h = { displacement_lb: 68_500, displacement_condition: "half load" as const, displacement_source: "Builder spec sheet, 2016." };
+    expect(formatDisplacement(h)).toBe("68,500 lb*");
+    expect(displacementFootnote(h)).toBe(
+      "*Displacement as stated by the builder, at half load, with fuel and water tanks half full. Builders differ in what each load includes. Source: Builder spec sheet, 2016.",
+    );
+    expect(displacementFootnote({ ...h, displacement_condition: "unknown", displacement_source: null })).toContain("load condition not stated");
+    expect(formatDisplacement({ displacement_lb: null, displacement_condition: null, displacement_source: null })).toBeNull();
+  });
+
+  it("lists the same load conditions as the database", () => {
+    const sql = readFileSync(join(__dirname, "..", "supabase", "migrations", "20261215040000_hull_weight.sql"), "utf8");
+    const values = [...sql.match(/load_condition as enum \(([^)]*)\)/)![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    expect(values).toEqual([...LOAD_CONDITIONS]);
   });
 });
