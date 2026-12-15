@@ -40,10 +40,10 @@ the website does. The rules are tested in `tests/db.test.ts`.
 
 1. **Create a Supabase project** at [supabase.com](https://supabase.com). The
    free tier is enough for this phase.
-2. **Create the tables.** Either paste
-   `supabase/migrations/20261214000000_init.sql` into the SQL editor and run it, or
-   with the [Supabase CLI](https://supabase.com/docs/guides/cli): `supabase link`
-   then `supabase db push`.
+2. **Create the tables.** Either paste each file in `supabase/migrations/` into
+   the SQL editor and run them in filename order, or with the
+   [Supabase CLI](https://supabase.com/docs/guides/cli): `supabase link` then
+   `supabase db push`.
 3. **Set up sign-in.** In Authentication > URL Configuration, set the Site URL to
    where the site will run and add `<site>/auth/callback` as a redirect URL.
    Email sign-in links are on by default.
