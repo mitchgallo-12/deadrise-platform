@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><soap:Body><getVesselDocumentsXMLStringResponse xmlns="https://cgmix.uscg.mil"><getVesselDocumentsXMLStringResult>&lt;NewDataSet&gt;
+  &lt;VesselDocuments&gt;
+    &lt;VesselId&gt;44085&lt;/VesselId&gt;
+    &lt;TypeLookupName&gt;Certificate of Inspection&lt;/TypeLookupName&gt;
+    &lt;OrganizationAbbr&gt;N/A&lt;/OrganizationAbbr&gt;
+    &lt;IssueDtTm&gt;July 11,1989&lt;/IssueDtTm&gt;
+    &lt;ExpiredDtTm&gt;July 11,1991&lt;/ExpiredDtTm&gt;
+    &lt;IssueDtTm1&gt;1989-07-11T00:00:00-04:00&lt;/IssueDtTm1&gt;
+    &lt;StatusLookupName&gt;DEACTIVATED&lt;/StatusLookupName&gt;
+    &lt;Number&gt;1191509&lt;/Number&gt;
+  &lt;/VesselDocuments&gt;
+  &lt;VesselDocuments&gt;
+    &lt;VesselId&gt;44085&lt;/VesselId&gt;
+    &lt;TypeLookupName&gt;Certificate of Inspection - Amended&lt;/TypeLookupName&gt;
+    &lt;OrganizationAbbr&gt;N/A&lt;/OrganizationAbbr&gt;
+    &lt;IssueDtTm&gt;July 11,1989&lt;/IssueDtTm&gt;
+    &lt;ExpiredDtTm&gt;July 11,1991&lt;/ExpiredDtTm&gt;
+    &lt;IssueDtTm1&gt;1989-07-11T00:00:00-04:00&lt;/IssueDtTm1&gt;
+    &lt;StatusLookupName&gt;DEACTIVATED&lt;/StatusLookupName&gt;
+    &lt;Number&gt;1191509&lt;/Number&gt;
+  &lt;/VesselDocuments&gt;
+&lt;/NewDataSet&gt;</getVesselDocumentsXMLStringResult></getVesselDocumentsXMLStringResponse></soap:Body></soap:Envelope>

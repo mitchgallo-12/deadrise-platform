@@ -87,11 +87,16 @@ export function cleanText(s: string | null | undefined): string | null {
   return t ? t.slice(0, 500) : null;
 }
 
-/** "2024-03-01T00:00:00-05:00" -> "2024-03-01". */
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/** "2024-03-01T00:00:00-05:00", "3/1/2024" or "March 1,2024" -> "2024-03-01". */
 export function cleanDate(s: string | null | undefined): string | null {
   const m = (s ?? "").match(/^(\d{4}-\d{2}-\d{2})/);
   if (m) return m[1];
   const us = (s ?? "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  const named = (s ?? "").match(/^\s*([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),\s*(\d{4})/);
+  const month = named ? MONTHS.indexOf(named[1].toLowerCase()) + 1 : 0;
+  if (named && month) return `${named[3]}-${String(month).padStart(2, "0")}-${named[2].padStart(2, "0")}`;
   return us ? `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}` : null;
 }
 

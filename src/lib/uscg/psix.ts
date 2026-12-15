@@ -41,10 +41,13 @@ export type PsixSearch = {
 const xmlEscape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** A SOAP 1.1 request. Parameters left out are not sent, so the service uses its defaults. */
+/**
+ * A SOAP 1.1 request. Undefined parameters are left out; an empty string is
+ * sent as an empty element. The difference matters: see summaryParams().
+ */
 export function soapEnvelope(op: PsixOp, params: Record<string, string | number | undefined>): string {
   const body = Object.entries(params)
-    .filter(([, v]) => v !== undefined && v !== "")
+    .filter(([, v]) => v !== undefined)
     .map(([k, v]) => `<${k}>${xmlEscape(String(v))}</${k}>`)
     .join("");
   return (
@@ -132,6 +135,49 @@ export async function callPsix(
   throw lastError;
 }
 
+/** PSIX text, without its filler: "N/A" means empty, and some names end in " *". */
+export function psixText(s: string | null | undefined): string | null {
+  const t = cleanText((s ?? "").replace(/\s+\*\s*$/, ""));
+  return t && !/^n\/a$/i.test(t) ? t : null;
+}
+
+/** A build year; PSIX writes 0 when it has none. */
+const psixYear = (s: string | null | undefined) => {
+  const t = psixText(s);
+  return t && Number(t) > 0 ? t : null;
+};
+
+/**
+ * The HIN. PSIX puts it in HIN for some vessels and in ManufacturerHullNumber
+ * for others. The second can also hold a builder's own number ("758"), so it
+ * only counts when it is shaped like a HIN: a three-letter maker's code and
+ * 12 characters, or up to 14 with a country prefix.
+ */
+export function psixHin(r: PsixRow): string | null {
+  const hin = normalizeHin(psixText(r.HIN));
+  if (hin) return hin;
+  const hull = normalizeHin(psixText(r.ManufacturerHullNumber));
+  return hull && /^[A-Z]{3}[A-Z0-9]{9,11}$/.test(hull) ? hull : null;
+}
+
+/**
+ * Parameters for getVesselSummaryXMLString. All eight are always sent, blank
+ * when unused: if the text ones are missing the service answers HTTP 200 with
+ * no result at all, which looks the same as finding nothing.
+ */
+function summaryParams(q: PsixSearch): Record<string, string | number> {
+  return {
+    VesselID: q.vesselId ?? "",
+    VesselName: q.name?.trim() ?? "",
+    CallSign: q.callSign?.trim() ?? "",
+    VIN: normalizeOfficialNumber(q.officialNumber) ?? "",
+    HIN: normalizeHin(q.hin) ?? "",
+    Flag: q.flag ?? "",
+    Service: q.service ?? "",
+    BuildYear: q.buildYear ?? "",
+  };
+}
+
 export type PsixSummary = {
   vesselId: number;
   name: string | null;
@@ -145,49 +191,72 @@ export type PsixSummary = {
 };
 
 export function toSummary(r: PsixRow): PsixSummary | null {
-  const id = Number(r.VesselID);
+  const id = Number(r.VesselId);
   if (!Number.isInteger(id) || id <= 0) return null;
   return {
     vesselId: id,
-    name: cleanText(r.VesselName),
-    identification: cleanText(r.Identification),
-    hin: cleanText(r.HIN),
-    callSign: cleanText(r.VesselCallSign),
-    status: cleanText(r.StatusLookupName),
-    serviceType: cleanText(r.ServiceType),
-    flag: cleanText(r.CountryLookupName),
-    yearBuilt: cleanText(r.ConstructionCompletedYear),
+    name: psixText(r.VesselName),
+    identification: psixText(r.Identification),
+    hin: psixHin(r),
+    callSign: psixText(r.VesselCallSign),
+    status: psixText(r.StatusLookupName),
+    serviceType: psixText(r.ServiceType),
+    flag: psixText(r.CountryLookupName),
+    yearBuilt: psixYear(r.ConstructionCompletedYear),
   };
 }
 
 export async function searchVessels(q: PsixSearch, fetchImpl?: typeof fetch): Promise<PsixSummary[]> {
-  const rows = await callPsix(
-    "getVesselSummaryXMLString",
-    {
-      VesselID: q.vesselId,
-      VesselName: q.name?.trim(),
-      CallSign: q.callSign?.trim(),
-      VIN: q.officialNumber ? normalizeOfficialNumber(q.officialNumber) ?? undefined : undefined,
-      HIN: q.hin ? normalizeHin(q.hin) ?? undefined : undefined,
-      Flag: q.flag,
-      Service: q.service,
-      BuildYear: q.buildYear,
-    },
-    fetchImpl,
+  const params = summaryParams(q);
+  // Nothing usable to search on (say, an official number with no digits).
+  if (Object.values(params).every((v) => v === "")) return [];
+  const rows = await callPsix("getVesselSummaryXMLString", params, fetchImpl);
+  const found = rows.map(toSummary).filter((s): s is PsixSummary => !!s);
+  if (!params.VIN) return found;
+  // PSIX also returns numbers that only contain the one asked for. Letters
+  // rule a row out: "GA1234567PK" is a state number, not 1234567.
+  return found.filter(
+    (f) => /^\d+$/.test(f.identification ?? "") && normalizeOfficialNumber(f.identification) === params.VIN,
   );
-  return rows.map(toSummary).filter((s): s is PsixSummary => !!s);
 }
 
-/** Pick a dimension row: registered measurements first, as on the certificate. */
-function pickDimension(rows: PsixRow[]): PsixRow | undefined {
-  return rows.find((r) => /regist/i.test(r.DimensionTypeLookupName ?? "")) ?? rows[0];
+/**
+ * The hull's measurements. PSIX lists one row per measurement type, in no
+ * useful order, and some describe only the deckhouse. Breadth and depth come
+ * from the hull row ("Hull(Overall) ..." or, on older records,
+ * "Pre-1990/Other"); length from the "Length" row, else the hull row.
+ */
+function hullDimensions(rows: PsixRow[]) {
+  const row = (kind: RegExp) => rows.find((r) => kind.test(r.DimensionTypeLookupName ?? ""));
+  const hull = row(/^hull/i) ?? row(/^pre-1990/i);
+  return {
+    length: cleanNumber(row(/^length$/i)?.LengthInFeet) ?? cleanNumber(hull?.LengthInFeet),
+    breadth: cleanNumber(hull?.BreadthInFeet),
+    depth: cleanNumber(hull?.DepthInFeet),
+  };
+}
+
+/**
+ * Gross and net tonnage. PSIX has no row that says gross or net: it lists the
+ * Simplified or Regulatory tonnage twice, as "Long Ton" and "Short Ton".
+ * Those are not two units for one weight. A weight is a bigger number in short
+ * tons, and in every vessel checked the short figure is the smaller or equal one; for simplified
+ * measurement it is about 0.8 of the long one, which is the rule for net from
+ * gross (46 CFR 69 subpart E). So we read Long Ton as gross and Short Ton as
+ * net. This is inferred from the data, not documented by the service. Other
+ * rows, such as Dead Weight, are not registered tonnage and are left out.
+ */
+function registeredTonnage(rows: PsixRow[]) {
+  const registered = rows.filter((r) => /^(simplified|regulatory)/i.test(r.TonnageTypeLookupName ?? ""));
+  const tons = (unit: RegExp) => cleanNumber(registered.find((r) => unit.test(r.UnitOfMeasureLookupName ?? ""))?.MeasureOfWeight);
+  return { gross: tons(/^long ton$/i), net: tons(/^short ton$/i) };
 }
 
 export function documentLine(r: PsixRow): string | null {
   const parts = [
-    cleanText(r.TypeLookupName),
-    cleanText(r.Number) && `no. ${cleanText(r.Number)}`,
-    cleanText(r.OrganizationAbbr) && `by ${cleanText(r.OrganizationAbbr)}`,
+    psixText(r.TypeLookupName),
+    psixText(r.Number) && `no. ${psixText(r.Number)}`,
+    psixText(r.OrganizationAbbr) && `by ${psixText(r.OrganizationAbbr)}`,
     cleanDate(r.IssueDtTm) && `issued ${cleanDate(r.IssueDtTm)}`,
     cleanDate(r.ExpiredDtTm) && `expires ${cleanDate(r.ExpiredDtTm)}`,
   ].filter(Boolean);
@@ -207,28 +276,30 @@ export function psixRecord(
   // others it can be an IMO or state number, so only trust it when labelled.
   const officialNumber =
     /official/i.test(idType) ? normalizeOfficialNumber(particulars?.VIN || summary.Identification) : null;
-  const dim = pickDimension(dimensions);
-  const tons = (kind: RegExp) => tonnage.find((t) => kind.test(t.TonnageTypeLookupName ?? ""))?.MeasureOfWeight;
+  const dim = hullDimensions(dimensions);
+  const tons = registeredTonnage(tonnage);
+  const hin = psixHin(summary);
+  const text = (k: string) => psixText(summary[k]) ?? psixText(particulars?.[k]) ?? undefined;
 
   return {
-    psix_vessel_id: Number(summary.VesselID),
+    psix_vessel_id: Number(summary.VesselId),
     official_number: officialNumber,
-    hin: normalizeHin(summary.HIN),
+    hin,
     values: compact({
-      vessel_name: summary.VesselName ?? particulars?.VesselName,
+      vessel_name: text("VesselName"),
       official_number: officialNumber ?? undefined,
-      hin: normalizeHin(summary.HIN) ?? undefined,
-      call_sign: summary.VesselCallSign ?? particulars?.VesselCallSign,
-      flag: summary.CountryLookupName ?? particulars?.CountryLookupName,
-      year_built: summary.ConstructionCompletedYear ?? particulars?.ConstructionCompletedYear,
-      service_type: summary.ServiceType ?? particulars?.ServiceType,
-      service_subtype: particulars?.ServiceSubType,
-      status: summary.StatusLookupName ?? particulars?.StatusLookupName,
-      length_ft: cleanNumber(dim?.LengthInFeet) ?? undefined,
-      breadth_ft: cleanNumber(dim?.BreadthInFeet) ?? undefined,
-      depth_ft: cleanNumber(dim?.DepthInFeet) ?? undefined,
-      gross_tons: cleanNumber(tons(/gross/i)) ?? undefined,
-      net_tons: cleanNumber(tons(/net/i)) ?? undefined,
+      hin: hin ?? undefined,
+      call_sign: text("VesselCallSign"),
+      flag: text("CountryLookupName"),
+      year_built: psixYear(summary.ConstructionCompletedYear) ?? psixYear(particulars?.ConstructionCompletedYear) ?? undefined,
+      service_type: text("ServiceType"),
+      service_subtype: psixText(particulars?.ServiceSubType) ?? undefined,
+      status: text("StatusLookupName"),
+      length_ft: dim.length ?? undefined,
+      breadth_ft: dim.breadth ?? undefined,
+      depth_ft: dim.depth ?? undefined,
+      gross_tons: tons.gross ?? undefined,
+      net_tons: tons.net ?? undefined,
       document: documents.map(documentLine).filter((d): d is string => !!d),
     }),
   };
@@ -236,7 +307,7 @@ export function psixRecord(
 
 /** Everything PSIX holds on one vessel: five calls, about five seconds. */
 export async function fetchVessel(vesselId: number, fetchImpl?: typeof fetch): Promise<UscgRecord | null> {
-  const [summary] = await callPsix("getVesselSummaryXMLString", { VesselID: vesselId }, fetchImpl);
+  const [summary] = await callPsix("getVesselSummaryXMLString", summaryParams({ vesselId }), fetchImpl);
   if (!summary) return null;
   const [particulars] = await callPsix("getVesselParticularsXMLString", { VesselID: vesselId }, fetchImpl);
   const dimensions = await callPsix("getVesselDimensionsXMLString", { VesselID: vesselId }, fetchImpl);

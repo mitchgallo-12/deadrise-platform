@@ -105,8 +105,9 @@ async function psix(db: SupabaseClient) {
     buildYear: num(opt.year),
   };
   if (!q.hin && !q.officialNumber && !q.name) throw new Error("Give --hin, --official-number or --name.");
-  const found = (await searchVessels(q)).slice(0, 25);
-  console.log(`${found.length} PSIX matches`);
+  const all = await searchVessels(q);
+  const found = all.slice(0, 25);
+  console.log(`${all.length} PSIX matches${all.length > found.length ? `, using the first ${found.length}` : ""}`);
   if (opt["dry-run"] || !found.length) {
     for (const f of found) console.log(`  ${f.vesselId}  ${f.name}  ${f.identification ?? ""}  ${f.hin ?? ""}  ${f.yearBuilt ?? ""}`);
     return;
