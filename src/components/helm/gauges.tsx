@@ -1,0 +1,135 @@
+// Dials and scales for the helm. Plain SVG and CSS, drawn on the server.
+
+import type { Segment } from "@/lib/helm/data";
+import { formatUsd } from "@/lib/valuation";
+
+// A 270° dial face, open at the bottom like a tachometer.
+const R = 40;
+const SWEEP = 270;
+function polar(deg: number, r = R) {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [50 + r * Math.cos(a), 50 + r * Math.sin(a)];
+}
+const START = -SWEEP / 2;
+function arc(fraction: number, r = R) {
+  const end = START + SWEEP * Math.max(0, Math.min(1, fraction));
+  const [x0, y0] = polar(START, r);
+  const [x1, y1] = polar(end, r);
+  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${end - START > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+
+/**
+ * One dial in the cluster. With a fraction the ring fills and a needle points
+ * at it; without one the face shows only its ticks, for a plain count.
+ */
+export function Dial({
+  value,
+  label,
+  fraction,
+  tone,
+  size = "md",
+}: {
+  value: React.ReactNode;
+  label: React.ReactNode;
+  fraction?: number;
+  tone?: "alert";
+  size?: "sm" | "md";
+}) {
+  const ticks = Array.from({ length: 11 }, (_, i) => START + (SWEEP / 10) * i);
+  const [nx, ny] = fraction != null ? polar(START + SWEEP * Math.max(0, Math.min(1, fraction)), R - 9) : [0, 0];
+  return (
+    <figure className={`dial dial-${size}${tone ? ` dial-${tone}` : ""}`}>
+      <svg viewBox="0 0 100 92" aria-hidden>
+        <path d={arc(1)} className="dial-track" />
+        {ticks.map((t, i) => {
+          const [x0, y0] = polar(t, R - 7);
+          const [x1, y1] = polar(t, R - (i % 5 === 0 ? 13 : 10));
+          return <line key={t} className="dial-tick" x1={x0} y1={y0} x2={x1} y2={y1} />;
+        })}
+        {fraction != null && fraction > 0 && <path d={arc(fraction)} className="dial-value" />}
+        {fraction != null && <line className="dial-needle" x1={50} y1={50} x2={nx} y2={ny} />}
+        {fraction != null && <circle className="dial-hub" cx={50} cy={50} r={2.6} />}
+      </svg>
+      <span className="dial-read">{value}</span>
+      <figcaption>{label}</figcaption>
+    </figure>
+  );
+}
+
+/** How much of a boat's log the shops have signed. */
+export function SignedDial({ signed, jobs }: { signed: number; jobs: number }) {
+  return (
+    <div className="signed-dial" aria-label={`${signed} of ${jobs} jobs signed by the shop`}>
+      <Dial size="sm" fraction={jobs ? signed / jobs : 0} value={`${signed}/${jobs}`} label="signed" />
+    </div>
+  );
+}
+
+/** Log scale, so a 35 ft console and a 70 ft convertible share one chart. */
+export const PRICE_TICKS = [250_000, 500_000, 1_000_000, 2_000_000, 4_000_000];
+const LO = Math.log(200_000);
+const HI = Math.log(5_000_000);
+export const pricePos = (v: number) => `${Math.min(100, Math.max(0, ((Math.log(v) - LO) / (HI - LO)) * 100)).toFixed(2)}%`;
+
+export function tickLabel(v: number) {
+  return v >= 1_000_000 ? `$${v / 1_000_000}M` : `$${v / 1000}k`;
+}
+
+/** The middle half of sold prices as a bar, the median as a mark across it. */
+export function RangeBar({ s }: { s: Segment }) {
+  if (s.p25 == null || s.p75 == null || s.median == null) {
+    return (
+      <div className="range range-empty" aria-label={`${s.sales_count} of 5 sales needed`}>
+        <span className="range-pips" aria-hidden>
+          {Array.from({ length: 5 }, (_, i) => (
+            <i key={i} className={i < s.sales_count ? "on" : ""} />
+          ))}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="range" aria-label={`${formatUsd(s.p25)} to ${formatUsd(s.p75)}, median ${formatUsd(s.median)}`}>
+      {PRICE_TICKS.map((t) => (
+        <i key={t} className="range-grid" style={{ left: pricePos(t) }} aria-hidden />
+      ))}
+      <span
+        className={`range-bar conf-${s.confidence}`}
+        style={{ left: pricePos(s.p25), width: `calc(${pricePos(s.p75)} - ${pricePos(s.p25)})` }}
+        aria-hidden
+      />
+      <span className="range-median" style={{ left: pricePos(s.median) }} aria-hidden />
+    </div>
+  );
+}
+
+export function RangeAxis() {
+  return (
+    <div className="range-axis" aria-hidden>
+      <div className="range-axis-scale">
+        {PRICE_TICKS.map((t) => (
+          <span key={t} style={{ left: pricePos(t) }}>
+            {tickLabel(t)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export const CONFIDENCE: Record<Segment["confidence"], string> = {
+  insufficient: "Not enough sales yet",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+};
+
+export function StatusLight({ status }: { status: "owner_logged" | "awaiting_signature" | "signed" | "declined" }) {
+  const label = { signed: "Signed", awaiting_signature: "Waiting for the shop", owner_logged: "Owner-logged", declined: "Shop declined" }[status];
+  return (
+    <span className={`light light-${status}`}>
+      <i aria-hidden />
+      {label}
+    </span>
+  );
+}

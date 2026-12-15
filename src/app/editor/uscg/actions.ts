@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { finishRun, ingest, startRun } from "@/lib/uscg/ingest";
 import { fetchVessel } from "@/lib/uscg/psix";
+import { helmHref } from "@/lib/helm/href";
 import { requireEditor } from "@/lib/supabase/server";
 
-const back = (msg: string): never => redirect(`/editor/uscg?msg=${encodeURIComponent(msg)}`);
+const back = (msg: string): never => redirect(helmHref({ panel: "uscg", msg }));
 
 /** Import everything PSIX holds on one vessel and watch it from now on. */
 export async function trackPsixVessel(form: FormData) {
@@ -29,7 +30,7 @@ export async function trackPsixVessel(form: FormData) {
     await finishRun(db, run, e);
     msg = `PSIX lookup failed: ${(e as Error).message}`;
   }
-  revalidatePath("/editor/uscg");
+  revalidatePath("/");
   back(msg);
 }
 
@@ -41,7 +42,7 @@ export async function linkHull(form: FormData) {
     .update(hullId ? { hull_id: hullId, match: "editor" } : { hull_id: null, match: null })
     .eq("id", String(form.get("id")));
   if (error) back(error.message);
-  revalidatePath("/editor/uscg");
+  revalidatePath("/");
   back(hullId ? "Linked to the hull." : "Link removed.");
 }
 
@@ -50,6 +51,6 @@ export async function setWatch(form: FormData) {
   const watch = form.get("watch") === "on";
   const { error } = await db.from("uscg_vessels").update({ watch }).eq("id", String(form.get("id")));
   if (error) back(error.message);
-  revalidatePath("/editor/uscg");
+  revalidatePath("/");
   back(watch ? "Back on the weekly refresh." : "Taken off the weekly refresh.");
 }

@@ -95,6 +95,23 @@ describe("hulls and the service log", () => {
     expect(m).toEqual([{ role: "owner" }]);
   });
 
+  it("keeps a hull weight only with its load condition", async () => {
+    await as(OWNER, (q) =>
+      q.query(
+        "update public.hulls set displacement_lb = 68500, displacement_condition = 'half load', displacement_source = 'Builder spec sheet' where id = $1",
+        [hullId],
+      ),
+    );
+    await expect(
+      as(OWNER, (q) => q.query("update public.hulls set displacement_condition = null where id = $1", [hullId])),
+    ).rejects.toThrow(/hulls_displacement_condition_given/);
+    await expect(
+      as(OWNER, (q) => q.query("update public.hulls set displacement_lb = null, displacement_condition = null where id = $1", [hullId])),
+    ).rejects.toThrow(/hulls_displacement_source_needs_weight/);
+    const h = await rows("select displacement_lb, displacement_condition from public.hulls where id = $1", [hullId]);
+    expect(h).toEqual([{ displacement_lb: 68500, displacement_condition: "half load" }]);
+  });
+
   it("hides the hull from other owners", async () => {
     const r = await as(OTHER_OWNER, (q) => q.query("select id from public.hulls where id = $1", [hullId]));
     expect(r.rows).toHaveLength(0);

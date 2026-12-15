@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Keeps the Supabase session fresh on every request.
 export async function middleware(request: NextRequest) {
+  // Sample mode has no database to keep a session with.
+  if (process.env.DEADRISE_SAMPLE) return NextResponse.next({ request });
   let response = NextResponse.next({ request });
   const db = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {
