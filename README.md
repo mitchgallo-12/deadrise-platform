@@ -19,6 +19,7 @@ spreadsheets rather than automated feeds. Nothing scrapes listing sites.
 | `/market` | Anyone | Middle-half price ranges by type and length, withheld below five sales, with a confidence label |
 | `/submit` | Anyone | Send a cost for Soundings, no account needed |
 | `/editor` | Editors | Review reader costs, record sales, import a broker CSV, track listings and price changes |
+| `/editor/uscg` | Editors | Look up documented vessels in the Coast Guard's PSIX service, watch them weekly, link them to Marina hulls |
 
 ## How the data is protected
 
@@ -73,6 +74,87 @@ broker headings ("Close Date", "Sold Price", "LOA", "Year Built", "Style") are
 recognised, and money such as `$1,240,000`, `1.24M` or `1240k` is cleaned up. If
 any row can't be read, nothing is imported unless the editor chooses to skip the
 bad rows. `samples/broker-sales-sample.csv` has invented rows for trying it.
+
+## USCG vessel records
+
+Public Coast Guard documentation data, kept beside the hulls members register,
+so editors can build a map of known hulls and how they have changed hands.
+
+### Sources
+
+| Source | What it is | How we get it |
+| --- | --- | --- |
+| **PSIX** (Port State Information Exchange) | The Coast Guard's public, weekly snapshot of its MISLE vessel data | SOAP web service at `cgmix.uscg.mil/xml/PSIXData.asmx`, no key. One vessel at a time. We hold ourselves to one request a second; no limit is published. |
+| **MVUS** (Merchant Vessels of the United States) | Every vessel with a valid Certificate of Documentation, recreational included, published a few times a year | Download the tab-delimited text release from dco.uscg.mil and run the script below. |
+
+Nothing scrapes the search pages.
+
+### What the data includes, and what it does not
+
+- **Has:** name, official number, HIN, call sign, service type (recreational,
+  commercial fishing, charter and so on), status, year built, registered length,
+  breadth and depth, tonnage, and the certificates of documentation with issue
+  and expiry dates. MVUS is expected to add builder, place built, hull material,
+  hailing port and the managing owner when that owner is a business. Its
+  column layout could not be checked while this was written: the import prints
+  which columns each release actually has.
+- **Does not have:** owner history. Both sources are snapshots. The history here
+  builds up from the first import: each change between imports (a rename, a new
+  hailing port, a new managing owner) is kept with its date. Earlier history
+  needs an abstract of title from the National Vessel Documentation Center,
+  which is a paid request per vessel.
+- **Does not have:** person owners. Since June 2017 MVUS carries no person names
+  or addresses; a boat owned by a person shows no owner. PSIX shows no owners at all.
+- **Does not have:** state-registered boats. Most boats are registered with a
+  state, not documented. Documentation is optional for recreational boats,
+  so some custom sportfish will not appear, and the state registers are not
+  part of this.
+- **Does not have:** the builder's own hull number. HIN is the reliable key.
+- **Length is registered length**, measured for documentation, usually well
+  short of the length a builder quotes. Do not mix it with length overall.
+
+### How it is stored
+
+- `uscg_vessels`: one row per vessel, keyed by official number, PSIX id and HIN,
+  and linked to a Marina hull when the HIN or official number matches exactly
+  one hull (or an editor links it by hand).
+- `uscg_observations`: every value with its source, a reference (`PSIX VesselID
+  123456`, `MVUS release 2026-05 (file)`), when it was first seen and when it was
+  last confirmed. Same value again: the confirmation date moves. New value: a new row.
+- `uscg_current` and `uscg_changes`: the latest values, and every value that
+  replaced an earlier one.
+- `uscg_import_runs`: who or what ran each import, and what it found.
+
+All of it is editors only. Owners and captains see their own hull's current
+Coast Guard values on its Marina page through `hull_uscg_record()`, without the
+managing owner. The import keeps only the fields listed in `uscg_fields()`;
+address and person-name columns are never read, even if mapped by hand.
+
+### Running imports
+
+From the editor desk, `/editor/uscg`: search PSIX by HIN, official number or
+name, then *Import and watch*.
+
+From the command line (needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` or the
+environment; it bypasses row-level security, so never put it in the website's
+settings):
+
+```
+npm run uscg -- psix --hin SMP61012K516
+npm run uscg -- mvus ./vessels.txt --release 2026-05 --state NC,SC,VA \
+  --min-length 35 --max-length 95 --service recreational --dry-run
+npm run uscg -- refresh
+```
+
+`mvus` prints which columns it used and which it did not read. Column names
+have changed between releases: check them against the release's ReadMe, and add
+any it missed with `--map "Their Heading=field"`. Run with `--dry-run` first.
+`samples/mvus-sample.txt` has invented rows for trying it.
+
+**Weekly refresh.** `.github/workflows/uscg-refresh.yml` re-fetches every watched
+vessel from PSIX on Tuesdays. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+as repository secrets (Settings > Secrets and variables > Actions) to turn it
+on; until then it does nothing. It can also be run by hand from the Actions tab.
 
 ## Development
 
