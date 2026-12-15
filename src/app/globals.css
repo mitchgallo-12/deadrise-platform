@@ -150,11 +150,13 @@ a.readout:hover { background: rgba(236, 234, 227, 0.05); }
   .panel-market { grid-column: span 5; }
   .panel-search { grid-column: span 5; }
   .panel-soundings { grid-column: span 3; }
+  .panel-likes { grid-column: span 4; }
   .panel-shop, .panel-editor { grid-column: span 4; }
   .deck:has(.panel-shop) .panel-editor { grid-column: span 12; }
+  .deck:has(.panel-likes):has(.panel-shop) .panel-editor { grid-column: span 8; }
 }
 @container (min-width: 600px) and (max-width: 899px) {
-  .panel-search, .panel-soundings, .panel-shop, .panel-editor { grid-column: span 6; }
+  .panel-search, .panel-soundings, .panel-likes, .panel-shop, .panel-editor { grid-column: span 6; }
 }
 
 /* Inputs on the dark console */
@@ -336,3 +338,22 @@ td.n { text-align: right; font-family: var(--mono); }
   .signin-compact { grid-template-columns: 1fr; }
   .drawer-head, .drawer-body { padding-left: 16px; padding-right: 16px; }
 }
+
+/* ---------- You might like ---------- */
+.panel-likes { --seg-cols: minmax(0, 1fr) auto; }
+.panel-likes .inst-row { grid-template-columns: minmax(0, 1fr) auto; padding-right: 64px; }
+.panel-likes .inst-glance { display: contents; }
+.panel-likes .hull-spec { grid-column: 1; margin: 0; font-size: 14px; }
+.panel-likes .seg-median { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.likes { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 12px; }
+.likes > li { border: 1px solid rgba(27, 45, 53, 0.18); border-radius: var(--r-md); padding: 12px 14px; }
+.likes > li.is-active { border-color: rgba(27, 45, 53, 0.55); }
+.like-title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 600 22px/1.2 var(--display); }
+.like-title .data { font-size: 17px; }
+.like .hull-spec { color: var(--soft); }
+.outbound { margin: 10px 0 18px; }
+.outbound .chips { list-style: none; margin: 6px 0 0; padding: 0; }
+.drawer .chips a { color: var(--sea); border-color: rgba(27, 45, 53, 0.3); }
+.drawer .chips a:hover { border-color: rgba(27, 45, 53, 0.6); }
+label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+label.check input { width: auto; }

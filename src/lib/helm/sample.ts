@@ -5,6 +5,7 @@
 // and town only, never as real yards.
 
 import { summariseLog } from "./summary";
+import type { Suggestion } from "@/lib/listings/suggest";
 import type { EditorDesk, EntryDetail, HullDetail, HullSummary, Overview, SearchResult, Segment, ShopItem, UscgDesk } from "./data";
 
 export const isSampleMode = () => process.env.DEADRISE_SAMPLE === "1" || process.env.DEADRISE_SAMPLE === "visitor";
@@ -50,6 +51,13 @@ const HULLS = [
   { id: "h3", role: "captain" as const, name: "Gannet", hull_type: "center console", length_ft: 39, year: 2019, engine_make: "Mercury", engine_model: "400", engine_count: 3, home_port: "Hatteras, NC", equipment: [], hin: null, builder_hull_no: null },
 ];
 
+// Boats other (invented) members have put forward. No builder names, so no
+// real yard is implied to have a boat for sale.
+const SUGGESTIONS: Suggestion[] = [
+  { hull_id: "o1", name: "Tidewater", builder: null, hull_type: "convertible", length_ft: 58, year: 2014, engine_make: "CAT", engine_model: "C32", engine_count: 2, home_port: "Morehead City, NC", status: "for sale", asking_usd: 1650000, note: "Fresh bottom, Seakeeper 16, tower enclosure from 2025.", listed_on: "2026-12-02", like_hull_id: "h1", like_hull_name: "Marsh Hen", same_builder: false, same_type: true, length_diff_pct: 5, year_diff: 2, same_engine: true, score: 9 },
+  { hull_id: "o2", name: null, builder: null, hull_type: "express", length_ft: 44, year: 2019, engine_make: "Volvo Penta", engine_model: "IPS 800", engine_count: 2, home_port: "Wrightsville Beach, NC", status: "open to offers", asking_usd: null, note: null, listed_on: "2026-11-20", like_hull_id: "h2", like_hull_name: "Second Wind", same_builder: false, same_type: true, length_diff_pct: 5, year_diff: 2, same_engine: true, score: 9 },
+];
+
 function summarise(h: (typeof HULLS)[number], log: EntryDetail[]): HullSummary {
   return { ...h, ...summariseLog(log) };
 }
@@ -57,7 +65,7 @@ function summarise(h: (typeof HULLS)[number], log: EntryDetail[]): HullSummary {
 export const sample = {
   overview(): Overview {
     if (isVisitor()) {
-      return { user: null, isEditor: false, isShop: false, sample: true, hulls: [], segments: SEGMENTS, segmentsError: null, shopWaiting: 0, editor: null };
+      return { user: null, isEditor: false, isShop: false, sample: true, hulls: [], segments: SEGMENTS, segmentsError: null, shopWaiting: 0, editor: null, suggestions: [], suggestionsError: null };
     }
     return {
       user: { email: "sample@deadrise.test" },
@@ -69,6 +77,8 @@ export const sample = {
       segmentsError: null,
       shopWaiting: 2,
       editor: { submissions: 3, sales: 87, listings: 12, watched: 1 },
+      suggestions: SUGGESTIONS,
+      suggestionsError: null,
     };
   },
   hull(id: string): HullDetail | null {
@@ -78,6 +88,10 @@ export const sample = {
       hull: h,
       entries: ENTRIES[id] ?? [],
       shops: SHOPS,
+      isOwner: h.role === "owner",
+      offer: id === "h2" ? { status: "open to offers", asking_usd: null, note: "Would part with her for the right number.", show_name: true, created_at: "2026-12-01" } : null,
+      inquiries: id === "h2" ? [{ id: "q1", contact: "member@deadrise.test", message: "Is she still on her original IPS pods? Could see her this weekend.", created_at: "2026-12-10T14:00:00Z" }] : [],
+      builders: [],
       uscg:
         id === "h1"
           ? [

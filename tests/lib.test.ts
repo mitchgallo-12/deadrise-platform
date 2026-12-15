@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { hullForm } from "../src/lib/forms";
 import { LOAD_CONDITIONS, displacementFootnote, formatDisplacement } from "../src/lib/hullWeight";
 import { parseBrokerCsv, parseDate, parseLength, parseMoney } from "../src/lib/brokerCsv";
+import { makeSlug, yachtWorldSearches } from "../src/lib/listings/links";
+import { suggestionReasons } from "../src/lib/listings/suggest";
 import { lengthBand } from "../src/lib/segments";
 import { confidenceFor, formatUsd, hoursLadder, valueRange } from "../src/lib/valuation";
 
@@ -151,5 +153,39 @@ describe("hull weight", () => {
     const sql = readFileSync(join(__dirname, "..", "supabase", "migrations", "20261215040000_hull_weight.sql"), "utf8");
     const values = [...sql.match(/load_condition as enum \(([^)]*)\)/)![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
     expect(values).toEqual([...LOAD_CONDITIONS]);
+  });
+});
+
+describe("YachtWorld search links", () => {
+  it("turns a builder into YachtWorld's make slug", () => {
+    expect(makeSlug("Jarrett Bay")).toBe("jarrett-bay");
+    expect(makeSlug("F&S")).toBe("f-and-s");
+    expect(makeSlug("Ricky's Boat Works.")).toBe("rickys-boat-works");
+  });
+
+  it("builds a builder search and a type search with length and year bands", () => {
+    const [byBuilder, byType] = yachtWorldSearches({ builder: "Jarrett Bay", hull_type: "convertible", length_ft: 61, year: 2016 });
+    expect(byBuilder.href).toBe("https://www.yachtworld.com/boats-for-sale/make-jarrett-bay/length-54,68/year-2013,2019/");
+    expect(byType.href).toBe("https://www.yachtworld.com/boats-for-sale/type-power/class-power-convertible/length-54,68/year-2013,2019/");
+  });
+
+  it("offers only the type search when the builder is unknown", () => {
+    const links = yachtWorldSearches({ builder: null, hull_type: "center console", length_ft: 39, year: 2019 });
+    expect(links).toHaveLength(1);
+    expect(links[0].href).toContain("/type-power/class-power-center/length-35,43/");
+  });
+});
+
+describe("suggestion reasons", () => {
+  it("says why in plain words", () => {
+    expect(
+      suggestionReasons({ like_hull_name: "Marsh Hen", same_builder: true, same_type: true, length_diff_pct: 5, year_diff: 2, same_engine: true, hull_type: "convertible" }),
+    ).toBe("Same builder as Marsh Hen, within 5% of her length, 2 years apart, same engines");
+    expect(
+      suggestionReasons({ like_hull_name: "Gannet", same_builder: false, same_type: true, length_diff_pct: 0, year_diff: 1, same_engine: false, hull_type: "center console" }),
+    ).toBe("A center console like Gannet, the same length, 1 year apart");
+    expect(
+      suggestionReasons({ like_hull_name: "Second Wind", same_builder: false, same_type: true, length_diff_pct: 5, year_diff: 2, same_engine: false, hull_type: "express" }),
+    ).toMatch(/^An express like Second Wind/);
   });
 });

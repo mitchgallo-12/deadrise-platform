@@ -4,6 +4,7 @@
 import { searchVessels, type PsixSummary } from "@/lib/uscg/psix";
 import type { LoadCondition } from "@/lib/hullWeight";
 import type { UscgField } from "@/lib/uscg/record";
+import type { Suggestion } from "@/lib/listings/suggest";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isSampleMode, isVisitor, sample } from "./sample";
 
@@ -39,6 +40,7 @@ export type HullBasics = {
   engine_model: string | null;
   engine_count: number;
   home_port: string | null;
+  builder?: string | null;
   equipment?: string[] | null;
   hin?: string | null;
   builder_hull_no?: string | null;
@@ -80,11 +82,26 @@ export type Overview = {
   segmentsError: string | null;
   shopWaiting: number;
   editor: { submissions: number; sales: number; listings: number; watched: number } | null;
+  /** Boats other members have put forward that resemble one of yours. */
+  suggestions: Suggestion[];
+  suggestionsError: string | null;
 };
 
 export type UscgRow = { field: UscgField; value: string; source_ref: string; last_seen_at: string };
 export type ShopOption = { id: string; name: string; kind: string; town: string | null; state: string | null };
-export type HullDetail = { hull: HullBasics; entries: EntryDetail[]; shops: ShopOption[]; uscg: UscgRow[] };
+export type HullOffer = { status: "for sale" | "open to offers"; asking_usd: number | null; note: string | null; show_name: boolean; created_at: string };
+export type Inquiry = { id: string; contact: string; message: string; created_at: string };
+export type HullDetail = {
+  hull: HullBasics;
+  entries: EntryDetail[];
+  shops: ShopOption[];
+  uscg: UscgRow[];
+  /** Only the owners see these three; captains get nulls and empty lists. */
+  isOwner: boolean;
+  offer: HullOffer | null;
+  inquiries: Inquiry[];
+  builders: string[];
+};
 
 export type SearchResult = {
   equipment: string;
@@ -143,6 +160,10 @@ const toEntry = ({ shops, ...e }: RawEntry): EntryDetail => ({
   shop: shops ? `${shops.name}${shops.town ? `, ${shops.town}` : ""}` : null,
 });
 
+const HULL_COLS = "id, name, hull_type, length_ft, year, engine_make, engine_model, engine_count, home_port, builders(name)";
+type RawHull = Omit<HullBasics, "builder"> & { builders?: { name: string } | null };
+const toHull = ({ builders, ...h }: RawHull): HullBasics => ({ ...h, builder: builders?.name ?? null });
+
 /** Who is at the helm, and what they may see. */
 async function session() {
   const db = await supabaseServer();
@@ -165,14 +186,19 @@ export async function overview(): Promise<Overview> {
   let hulls: HullSummary[] = [];
   let shopWaiting = 0;
   let editor: Overview["editor"] = null;
+  let suggestions: Suggestion[] = [];
+  let suggestionsError: string | null = null;
 
   if (user) {
+    const suggested = db.rpc("suggested_boats", { p_limit: 12 });
     const { data: members } = await db
       .from("hull_members")
-      .select("role, hulls(id, name, hull_type, length_ft, year, engine_make, engine_model, engine_count, home_port)")
+      .select(`role, hulls(${HULL_COLS})`)
       .eq("user_id", user.id)
       .order("created_at");
-    const rows = ((members ?? []) as unknown as { role: "owner" | "captain"; hulls: HullBasics | null }[]).filter((r) => r.hulls);
+    const rows = ((members ?? []) as unknown as { role: "owner" | "captain"; hulls: RawHull | null }[])
+      .filter((r) => r.hulls)
+      .map((r) => ({ role: r.role, hulls: toHull(r.hulls!) }));
     const ids = rows.map((r) => r.hulls!.id);
     const { data: entries } = ids.length
       ? await db.from("service_entries").select(ENTRY_COLS).in("hull_id", ids).order("performed_on", { ascending: false }).limit(2000)
@@ -201,6 +227,9 @@ export async function overview(): Promise<Overview> {
       ]);
       editor = { submissions: subs.count ?? 0, sales: sales.count ?? 0, listings: listings.count ?? 0, watched: watched.count ?? 0 };
     }
+    const { data: sug, error: sugError } = await suggested;
+    suggestions = ((sug ?? []) as Suggestion[]).map((x) => ({ ...x, length_ft: Number(x.length_ft), asking_usd: x.asking_usd == null ? null : Number(x.asking_usd) }));
+    suggestionsError = sugError?.message ?? null;
   }
 
   const { data: segs, error } = await market;
@@ -214,6 +243,8 @@ export async function overview(): Promise<Overview> {
     segmentsError: error?.message ?? null,
     shopWaiting,
     editor,
+    suggestions,
+    suggestionsError,
   };
 }
 
@@ -221,18 +252,27 @@ export async function hullDetail(id: string): Promise<HullDetail | null> {
   if (isSampleMode()) return sample.hull(id);
   const { db, user } = await session();
   if (!user) return null;
-  const [{ data: hull }, { data: entries }, { data: shops }, { data: uscg }] = await Promise.all([
-    db.from("hulls").select("*").eq("id", id).maybeSingle(),
-    db.from("service_entries").select(ENTRY_COLS).eq("hull_id", id).order("performed_on", { ascending: false }),
-    db.from("shops").select("id, name, kind, town, state").order("name"),
-    db.rpc("hull_uscg_record", { p_hull: id }),
-  ]);
+  const [{ data: hull }, { data: entries }, { data: shops }, { data: uscg }, { data: member }, { data: offer }, { data: inquiries }, { data: builders }] =
+    await Promise.all([
+      db.from("hulls").select("*, builders(name)").eq("id", id).maybeSingle(),
+      db.from("service_entries").select(ENTRY_COLS).eq("hull_id", id).order("performed_on", { ascending: false }),
+      db.from("shops").select("id, name, kind, town, state").order("name"),
+      db.rpc("hull_uscg_record", { p_hull: id }),
+      db.from("hull_members").select("role").eq("hull_id", id).eq("user_id", user.id).maybeSingle(),
+      db.from("hull_offers").select("status, asking_usd, note, show_name, created_at").eq("hull_id", id).maybeSingle(),
+      db.from("offer_inquiries").select("id, contact, message, created_at").eq("hull_id", id).order("created_at", { ascending: false }),
+      db.from("builders").select("name").order("name").limit(500),
+    ]);
   if (!hull) return null;
   return {
-    hull: hull as HullBasics,
+    hull: toHull(hull as RawHull),
     entries: ((entries ?? []) as unknown as RawEntry[]).map(toEntry),
     shops: (shops ?? []) as ShopOption[],
     uscg: (uscg ?? []) as UscgRow[],
+    isOwner: member?.role === "owner",
+    offer: offer ? { ...(offer as HullOffer), asking_usd: offer.asking_usd == null ? null : Number(offer.asking_usd) } : null,
+    inquiries: (inquiries ?? []) as Inquiry[],
+    builders: (builders ?? []).map((b) => b.name as string),
   };
 }
 
@@ -356,3 +396,4 @@ export async function uscgDesk(lookup: PsixLookup): Promise<{ desk: UscgDesk; re
     },
   };
 }
+

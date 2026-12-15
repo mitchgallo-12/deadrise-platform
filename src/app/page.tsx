@@ -7,6 +7,7 @@ import { HelmKeys } from "@/components/helm/HelmKeys";
 import { Instrument } from "@/components/helm/Instrument";
 import { SignInForm } from "@/components/helm/SignIn";
 import { overview, type Overview } from "@/lib/helm/data";
+import { suggestionReasons } from "@/lib/listings/suggest";
 import { helmHref, isPanel, WIDE_PANELS } from "@/lib/helm/href";
 import { formatUsd } from "@/lib/valuation";
 
@@ -53,6 +54,7 @@ export default async function Helm({ searchParams }: { searchParams: Promise<Dra
           <MarketPanel o={o} activeSeg={panel === "market" ? sp.seg : undefined} />
           <SearchPanel o={o} />
           <SoundingsPanel />
+          {o.user && <LikesPanel o={o} active={panel === "likes"} />}
           {o.isShop && <ShopPanel o={o} />}
           {o.editor && <EditorPanel o={o} />}
         </div>
@@ -228,6 +230,45 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+function LikesPanel({ o, active }: { o: Overview; active: boolean }) {
+  const top = o.suggestions.slice(0, 3);
+  return (
+    <section className="panel panel-likes" aria-labelledby="p-likes">
+      <PanelHead
+        id="p-likes"
+        kicker="From members' boats"
+        title="You might like"
+        action={<Link className="btn-ghost" href={helmHref({ panel: "likes" })} scroll={false}>Open</Link>}
+      />
+      {top.length === 0 ? (
+        <p className="soft-light">
+          {o.hulls.length
+            ? "No member has offered a boat like yours yet. Open this for YachtWorld searches matched to each of your boats."
+            : "Register a boat and boats like her, offered by other members, show here."}
+        </p>
+      ) : (
+        <div className="segrows">
+          {top.map((x) => (
+            <Instrument
+              key={x.hull_id}
+              variant="row"
+              href={helmHref({ panel: "likes", ask: x.hull_id })}
+              kicker={x.status === "for sale" ? "For sale" : "Open to offers"}
+              title={x.name ?? `${x.length_ft} ft ${x.hull_type}`}
+              active={active}
+              peek={<p>{suggestionReasons(x)}.{x.note ? ` ${x.note}` : ""}</p>}
+            >
+              <span className="hull-spec">{[x.builder, `${x.length_ft} ft, ${x.year}`].filter(Boolean).join(" · ")}</span>
+              <span className="seg-median data">{x.asking_usd != null ? formatUsd(x.asking_usd) : "Ask"}</span>
+            </Instrument>
+          ))}
+        </div>
+      )}
+      {o.suggestions.length > 3 && <p className="panel-foot">{o.suggestions.length - 3} more in the drawer.</p>}
     </section>
   );
 }
