@@ -55,6 +55,8 @@ export type HullSummary = HullBasics & {
   spend: number;
   lastOn: string | null;
   hours: number | null;
+  hoursRun: { hours: number; since: string } | null;
+  jobsLast30: number;
   recent: EntryDetail[];
 };
 

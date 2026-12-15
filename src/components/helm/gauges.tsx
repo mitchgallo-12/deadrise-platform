@@ -18,41 +18,85 @@ function arc(fraction: number, r = R) {
   return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${end - START > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
 
+export type Trend = { dir: "up" | "down" | "flat"; text: string };
+
+export function TrendMark({ trend }: { trend: Trend }) {
+  const arrow = { up: "▲", down: "▼", flat: "▶" }[trend.dir];
+  return (
+    <span className={`trend trend-${trend.dir}`}>
+      <span aria-hidden>{arrow}</span> {trend.text}
+    </span>
+  );
+}
+
 /**
- * One dial in the cluster. With a fraction the ring fills and a needle points
- * at it; without one the face shows only its ticks, for a plain count.
+ * One instrument in the cluster. Given a fraction it is a gauge: a 270° dial
+ * whose ring fills and whose needle points at the share. Without one it is a
+ * plain count, so it is drawn as a clock face: a full bezel, hour marks and
+ * the figure in the middle, with nothing pretending to measure progress.
  */
 export function Dial({
   value,
   label,
   fraction,
   tone,
+  trend,
   size = "md",
 }: {
   value: React.ReactNode;
   label: React.ReactNode;
   fraction?: number;
   tone?: "alert";
+  trend?: Trend;
   size?: "sm" | "md";
 }) {
-  const ticks = Array.from({ length: 11 }, (_, i) => START + (SWEEP / 10) * i);
-  const [nx, ny] = fraction != null ? polar(START + SWEEP * Math.max(0, Math.min(1, fraction)), R - 9) : [0, 0];
+  const kind = fraction != null ? "gauge" : "clock";
   return (
-    <figure className={`dial dial-${size}${tone ? ` dial-${tone}` : ""}`}>
-      <svg viewBox="0 0 100 92" aria-hidden>
-        <path d={arc(1)} className="dial-track" />
-        {ticks.map((t, i) => {
-          const [x0, y0] = polar(t, R - 7);
-          const [x1, y1] = polar(t, R - (i % 5 === 0 ? 13 : 10));
-          return <line key={t} className="dial-tick" x1={x0} y1={y0} x2={x1} y2={y1} />;
-        })}
-        {fraction != null && fraction > 0 && <path d={arc(fraction)} className="dial-value" />}
-        {fraction != null && <line className="dial-needle" x1={50} y1={50} x2={nx} y2={ny} />}
-        {fraction != null && <circle className="dial-hub" cx={50} cy={50} r={2.6} />}
-      </svg>
-      <span className="dial-read">{value}</span>
-      <figcaption>{label}</figcaption>
+    <figure className={`dial dial-${kind} dial-${size}${tone ? ` dial-${tone}` : ""}`}>
+      <div className="dial-face">
+        {kind === "gauge" ? <GaugeFace fraction={fraction!} /> : <ClockFace />}
+        <span className="dial-read">{value}</span>
+      </div>
+      <figcaption>
+        {label}
+        {trend && <TrendMark trend={trend} />}
+      </figcaption>
     </figure>
+  );
+}
+
+function GaugeFace({ fraction }: { fraction: number }) {
+  const f = Math.max(0, Math.min(1, fraction));
+  const ticks = Array.from({ length: 11 }, (_, i) => START + (SWEEP / 10) * i);
+  const [nx, ny] = polar(START + SWEEP * f, R - 9);
+  return (
+    <svg viewBox="0 0 100 92" aria-hidden>
+      <path d={arc(1)} className="dial-track" />
+      {ticks.map((t, i) => {
+        const [x0, y0] = polar(t, R - 7);
+        const [x1, y1] = polar(t, R - (i % 5 === 0 ? 13 : 10));
+        return <line key={t} className="dial-tick" x1={x0} y1={y0} x2={x1} y2={y1} />;
+      })}
+      {f > 0 && <path d={arc(f)} className="dial-value" />}
+      <line className="dial-needle" x1={50} y1={50} x2={nx} y2={ny} />
+      <circle className="dial-hub" cx={50} cy={50} r={2.6} />
+    </svg>
+  );
+}
+
+function ClockFace() {
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden>
+      <circle cx={50} cy={50} r={R + 2} className="clock-bezel" />
+      <circle cx={50} cy={50} r={R - 3} className="clock-face" />
+      {Array.from({ length: 12 }, (_, i) => {
+        const quarter = i % 3 === 0;
+        const [x0, y0] = polar(i * 30, R - 5);
+        const [x1, y1] = polar(i * 30, R - (quarter ? 10 : 8));
+        return <line key={i} className={quarter ? "clock-mark clock-mark-q" : "clock-mark"} x1={x0} y1={y0} x2={x1} y2={y1} />;
+      })}
+      <circle cx={50} cy={50 - R + 1} r={1.8} className="clock-lubber" />
+    </svg>
   );
 }
 
