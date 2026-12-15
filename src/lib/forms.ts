@@ -1,0 +1,97 @@
+// Validation for the forms people fill in. The database enforces the same
+// limits; these give a readable message before a round trip.
+import { z } from "zod";
+import { HULL_TYPES, JOB_CATEGORIES, SHOP_KINDS } from "./segments";
+
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((s) => (s === "" ? null : s));
+const optionalNumber = (schema: z.ZodNumber) =>
+  z
+    .string()
+    .trim()
+    .transform((s) => s.replace(/[$,\s]/g, ""))
+    .transform((s, ctx) => {
+      if (s === "") return null;
+      const n = Number(s);
+      const r = schema.safeParse(n);
+      if (!r.success) {
+        ctx.addIssue({ code: "custom", message: r.error.issues[0]?.message ?? "not a number" });
+        return z.NEVER;
+      }
+      return r.data;
+    });
+
+export const hullForm = z.object({
+  name: z.string().trim().min(1, "Give the boat's name").max(80),
+  hull_type: z.enum(HULL_TYPES),
+  length_ft: z.coerce.number().min(10, "Length in feet, 10 or more").max(300),
+  year: z.coerce.number().int().min(1900).max(2100),
+  engine_make: text(40),
+  engine_model: text(40),
+  engine_count: z.coerce.number().int().min(0).max(6),
+  equipment: z
+    .string()
+    .trim()
+    .transform((s) =>
+      s
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .slice(0, 20),
+    ),
+  hin: text(20),
+  builder_hull_no: text(20),
+  home_port: text(80),
+});
+
+export const entryForm = z.object({
+  performed_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
+  engine_hours: optionalNumber(z.number().int().min(0).max(100_000)),
+  category: z.enum(JOB_CATEGORIES),
+  equipment: text(80),
+  job: z.string().trim().min(3, "Say what was done").max(2000),
+  parts: text(1000),
+  cost_usd: optionalNumber(z.number().min(0).max(50_000_000)),
+  days_out_of_service: optionalNumber(z.number().int().min(0).max(3650)),
+  shop_id: z
+    .string()
+    .trim()
+    .transform((s) => (s === "" || s === "none" || s === "new" ? null : s))
+    .pipe(z.uuid().nullable()),
+});
+
+export const shopForm = z.object({
+  new_shop_name: z.string().trim().min(2).max(120),
+  new_shop_kind: z.enum(SHOP_KINDS),
+  new_shop_town: text(80),
+  new_shop_state: text(2),
+});
+
+export const submissionForm = z.object({
+  what: z.string().trim().min(3, "Say what it was").max(300),
+  category: z.enum(JOB_CATEGORIES),
+  boat: text(120),
+  cost_usd: optionalNumber(z.number().min(0).max(200_000_000)),
+  shop_and_town: text(160),
+  contact_email: z
+    .string()
+    .trim()
+    .transform((s) => (s === "" ? null : s))
+    .pipe(z.email("That email address looks wrong").nullable()),
+});
+
+/** FormData to a plain object of strings, for the schemas above. */
+export function fields(form: FormData): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of form.entries()) if (typeof v === "string") out[k] = v;
+  return out;
+}
+
+export function firstError(err: z.ZodError): string {
+  const i = err.issues[0];
+  return i ? `${i.path.join(".") || "form"}: ${i.message}` : "Something in the form is not right.";
+}

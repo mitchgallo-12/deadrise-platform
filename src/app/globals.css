@@ -1,0 +1,47 @@
+:root {
+  color-scheme: light;
+  --sea: #1b2d35;
+  --brass: #c4952a;
+  --wine: #a0312a;
+  --paper: #eceae3;
+  --verd: #3d5e4a;
+  --card: #f5f3ee;
+  --line: #cfcabd;
+  --soft: #4d5d63;
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--paper); color: var(--sea); font: 17px/1.6 "EB Garamond", Georgia, serif; font-variant-numeric: lining-nums; }
+h1, h2, h3 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; line-height: 1.1; margin: 0 0 0.4em; }
+h1 { font-size: clamp(34px, 5vw, 48px); }
+h2 { font-size: 30px; }
+h3 { font-size: 22px; }
+a { color: inherit; }
+header.site { background: var(--sea); color: var(--paper); border-bottom: 1.5px solid var(--wine); }
+header.site .in { max-width: 1100px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+header.site .mark { font: 600 24px "Cormorant Garamond", serif; letter-spacing: 0.06em; color: var(--brass); text-decoration: none; }
+header.site nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+header.site nav a { text-decoration: none; padding: 10px; color: #d9d6cc; }
+main { max-width: 1100px; margin: 0 auto; padding: 32px 16px 64px; }
+.soft { color: var(--soft); }
+.note { font-size: 14px; color: var(--soft); }
+.label { font: 500 12.5px/1.4 Raleway, Arial, sans-serif; text-transform: uppercase; letter-spacing: 0.08em; color: var(--soft); }
+.data, td.n { font-family: "Courier New", Courier, monospace; }
+.card { background: var(--card); border: 1px solid var(--line); padding: 20px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+label { display: grid; gap: 4px; font-size: 15px; }
+input, select, textarea { font: 16px "EB Garamond", Georgia, serif; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); background: #fff; color: var(--sea); border-radius: 2px; width: 100%; }
+textarea { min-height: 88px; }
+button { font: 500 16px "EB Garamond", Georgia, serif; min-height: 44px; padding: 10px 20px; border-radius: 2px; border: 1.5px solid var(--brass); background: var(--brass); color: var(--sea); cursor: pointer; }
+button.ghost { background: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 12.5px Raleway, Arial, sans-serif; text-transform: uppercase; letter-spacing: 0.08em; color: var(--soft); }
+td.n { text-align: right; }
+.sig { display: inline-block; font-size: 13px; padding: 1px 8px; border: 1px solid var(--verd); color: var(--verd); border-radius: 2px; }
+.sig.wait { border-color: var(--brass); color: #7a5c14; }
+.sig.own, .sig.no { border-color: var(--line); color: var(--soft); }
+.flash { border-left: 1.5px solid var(--wine); padding: 4px 0 4px 14px; margin: 0 0 20px; }
+.empty { border: 1.5px dashed var(--line); padding: 24px; color: var(--soft); }
