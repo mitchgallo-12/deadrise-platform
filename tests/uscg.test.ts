@@ -1,10 +1,12 @@
-// USCG parsing. The PSIX responses below are built to the shape the service
-// documents (a .NET DataSet serialised inside the SOAP result); they are not
-// captured from the live service, which this test never calls.
+// USCG parsing. The files in fixtures/psix are real PSIX responses captured on
+// 2026-12-15, with search results cut down to a few vessels. The SAMPLE ones
+// below are made up in the same shape. The tests never call the live service.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mapColumns, mvusRow } from "../src/lib/uscg/mvus";
-import { documentLine, parsePsixResponse, psixRecord, searchVessels, soapEnvelope } from "../src/lib/uscg/psix";
-import { cleanNumber, normalizeHin, normalizeOfficialNumber } from "../src/lib/uscg/record";
+import { documentLine, fetchVessel, parsePsixResponse, psixHin, psixRecord, psixText, searchVessels, soapEnvelope } from "../src/lib/uscg/psix";
+import { cleanDate, cleanNumber, normalizeHin, normalizeOfficialNumber } from "../src/lib/uscg/record";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const soap = (op: string, inner: string) =>
@@ -14,11 +16,11 @@ const soap = (op: string, inner: string) =>
 const SUMMARY = soap(
   "getVesselSummaryXMLString",
   `<NewDataSet>
-     <Table><VesselID>900001</VesselID><VesselName>SAMPLE WIND</VesselName><Identification>0123456</Identification>
+     <Table><VesselId>900001</VesselId><VesselName>SAMPLE WIND</VesselName><Identification>0123456</Identification>
        <HIN>SMP-61012-K516</HIN><VesselCallSign></VesselCallSign><StatusLookupName>Active</StatusLookupName>
        <ServiceType>Recreational</ServiceType><CountryLookupName>United States</CountryLookupName>
        <ConstructionCompletedYear>2016</ConstructionCompletedYear></Table>
-     <Table><VesselID>900002</VesselID><VesselName>SAMPLE WIND II</VesselName><Identification>7654321</Identification>
+     <Table><VesselId>900002</VesselId><VesselName>SAMPLE WIND II</VesselName><Identification>7654321</Identification>
        <HIN>SMP61099A919</HIN><ServiceType>Recreational</ServiceType><ConstructionCompletedYear>2019</ConstructionCompletedYear></Table>
    </NewDataSet>`,
 );
@@ -39,15 +41,15 @@ describe("normalising keys", () => {
 });
 
 describe("PSIX", () => {
-  it("builds a SOAP request that leaves out empty parameters and escapes values", () => {
+  it("builds a SOAP request that sends blanks, leaves out undefined and escapes values", () => {
     const x = soapEnvelope("getVesselSummaryXMLString", { VesselName: "A & B", HIN: "", VesselID: undefined });
-    expect(x).toContain('<getVesselSummaryXMLString xmlns="https://cgmix.uscg.mil"><VesselName>A &amp; B</VesselName></getVesselSummaryXMLString>');
+    expect(x).toContain('<getVesselSummaryXMLString xmlns="https://cgmix.uscg.mil"><VesselName>A &amp; B</VesselName><HIN></HIN></getVesselSummaryXMLString>');
   });
 
   it("reads every record in the returned data set, keeping leading zeros", () => {
     const rows = parsePsixResponse("getVesselSummaryXMLString", SUMMARY);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ VesselID: "900001", Identification: "0123456", HIN: "SMP-61012-K516" });
+    expect(rows[0]).toMatchObject({ VesselId: "900001", Identification: "0123456", HIN: "SMP-61012-K516" });
   });
 
   it("reads a single record and an empty result", () => {
@@ -78,10 +80,14 @@ describe("PSIX", () => {
       summary,
       { IdentificationTypeLookupName: "Official Number", VIN: "0123456", ServiceSubType: "Pleasure" },
       [
-        { DimensionTypeLookupName: "Overall", LengthInFeet: "64.5" },
-        { DimensionTypeLookupName: "Registered", LengthInFeet: "56.40", BreadthInFeet: "18.2", DepthInFeet: "9" },
+        { DimensionTypeLookupName: "Deckhouse", LengthInFeet: "30.00", BreadthInFeet: "12", DepthInFeet: "7" },
+        { DimensionTypeLookupName: "Hull(Overall) Formal", LengthInFeet: "56.40", BreadthInFeet: "18.2", DepthInFeet: "9" },
       ],
-      [{ TonnageTypeLookupName: "Gross Tonnage", MeasureOfWeight: "71" }, { TonnageTypeLookupName: "Net Tonnage", MeasureOfWeight: "56" }],
+      [
+        { TonnageTypeLookupName: "Dead Weight", UnitOfMeasureLookupName: "Ton", MeasureOfWeight: "99" },
+        { TonnageTypeLookupName: "Simplified", UnitOfMeasureLookupName: "Short Ton", MeasureOfWeight: "56" },
+        { TonnageTypeLookupName: "Simplified", UnitOfMeasureLookupName: "Long Ton", MeasureOfWeight: "71" },
+      ],
       [{ TypeLookupName: "Certificate of Documentation", Number: "C-1", IssueDtTm: "2025-03-01T00:00:00-05:00", ExpiredDtTm: "2026-03-31T00:00:00-04:00" }],
     );
     expect(rec).toEqual({
@@ -113,6 +119,99 @@ describe("PSIX", () => {
     expect(documentLine({ TypeLookupName: "Certificate of Documentation", OrganizationAbbr: "NVDC" })).toBe(
       "Certificate of Documentation, by NVDC",
     );
+  });
+});
+
+describe("real PSIX responses", () => {
+  const fixture = (f: string) => readFileSync(join(__dirname, "fixtures", "psix", `${f}.xml`), "utf8");
+  /** Answers each call from the fixtures and keeps the request bodies. */
+  const psix = (file: (op: string) => string) => {
+    const bodies: string[] = [];
+    const fake = (async (_url: string, init: RequestInit) => {
+      const body = String(init.body);
+      bodies.push(body);
+      return new Response(fixture(file(body.match(/<getVessel(\w+)XMLString/)![1].toLowerCase())), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { fake, bodies };
+  };
+
+  it("gets no result when parameters are missing, so every search sends all eight", async () => {
+    expect(parsePsixResponse("getVesselSummaryXMLString", fixture("summary-missing-params"))).toEqual([]);
+    const { fake, bodies } = psix(() => "summary-sea-hunter");
+    await searchVessels({ name: "SEA HUNTER" }, fake);
+    for (const k of ["VesselID", "CallSign", "VIN", "HIN", "Flag", "Service", "BuildYear"]) expect(bodies[0]).toContain(`<${k}></${k}>`);
+    expect(bodies[0]).toContain("<VesselName>SEA HUNTER</VesselName>");
+  });
+
+  it("never sends a search with nothing in it", async () => {
+    const { fake, bodies } = psix(() => "summary-sea-hunter");
+    expect(await searchVessels({ officialNumber: "none" }, fake)).toEqual([]);
+    expect(bodies).toEqual([]);
+  });
+
+  it("reads ids and hull numbers, and drops PSIX filler", async () => {
+    const found = await searchVessels({ name: "SEA HUNTER" }, psix(() => "summary-sea-hunter").fake);
+    expect(found.map((f) => [f.vesselId, f.name, f.hin, f.callSign])).toEqual([
+      [23754, "SEA HUNTER", "GBN50700I900", null],
+      [44085, "SEA HUNTER", null, "WL4977"],
+      [49899, "SEA HUNTER", null, "WDB6726"],
+      [319188, "SEA HUNTER", "SERR1234H889", null],
+    ]);
+  });
+
+  it("keeps only exact official numbers, and no year 0", async () => {
+    const found = await searchVessels({ officialNumber: "01234567" }, psix(() => "summary-1234567").fake);
+    expect(found.map((f) => [f.vesselId, f.identification, f.yearBuilt])).toEqual([[510521, "1234567", null]]);
+  });
+
+  it("takes the hull's length, not the deckhouse's", async () => {
+    const rec = await fetchVessel(23754, psix((op) => `${op}-23754`).fake);
+    expect(rec).toEqual({
+      psix_vessel_id: 23754,
+      official_number: "1109415",
+      hin: "GBN50700I900",
+      values: {
+        vessel_name: "SEA HUNTER",
+        official_number: "1109415",
+        hin: "GBN50700I900",
+        flag: "UNITED STATES",
+        year_built: "1999",
+        service_type: "Recreational",
+        service_subtype: "General",
+        status: "Active",
+        length_ft: "50",
+        breadth_ft: "14",
+        depth_ft: "4",
+        gross_tons: "42",
+        net_tons: "38",
+      },
+    });
+  }, 15_000);
+
+  it("reads an older record, with its certificate dates", async () => {
+    const rec = await fetchVessel(44085, psix((op) => `${op}-44085`).fake);
+    expect(rec?.hin).toBeNull();
+    expect(rec?.values).toMatchObject({ vessel_name: "SEA HUNTER", length_ft: "39.5", breadth_ft: "12.7", depth_ft: "5.6", gross_tons: "16", net_tons: "12" });
+    expect(rec?.values.document).toEqual([
+      "Certificate of Inspection, no. 1191509, issued 1989-07-11, expires 1991-07-11",
+      "Certificate of Inspection - Amended, no. 1191509, issued 1989-07-11, expires 1991-07-11",
+    ]);
+  }, 15_000);
+
+  it("only takes a maker's hull number that is shaped like a HIN", () => {
+    expect(psixHin({ ManufacturerHullNumber: "GBN-50700-I900" })).toBe("GBN50700I900");
+    expect(psixHin({ ManufacturerHullNumber: "758" })).toBeNull();
+    expect(psixHin({ ManufacturerHullNumber: "123456789012" })).toBeNull();
+    expect(psixHin({ HIN: "N/A" })).toBeNull();
+    expect(psixText("SEA HUNTER        *")).toBe("SEA HUNTER");
+  });
+
+  it("reads the date forms PSIX and MVUS use", () => {
+    expect(cleanDate("July 11,1989")).toBe("1989-07-11");
+    expect(cleanDate("March 1, 2024")).toBe("2024-03-01");
+    expect(cleanDate("3/1/2024")).toBe("2024-03-01");
+    expect(cleanDate("2024-03-01T00:00:00-05:00")).toBe("2024-03-01");
+    expect(cleanDate("N/A")).toBeNull();
   });
 });
 

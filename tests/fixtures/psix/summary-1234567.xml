@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><soap:Body><getVesselSummaryXMLStringResponse xmlns="https://cgmix.uscg.mil"><getVesselSummaryXMLStringResult>&lt;NewDataSet&gt;
+  &lt;VesselSummary&gt;
+    &lt;VesselId&gt;510521&lt;/VesselId&gt;
+    &lt;VesselName&gt;MSO LA HYPE&lt;/VesselName&gt;
+    &lt;VesselCallSign&gt;RRRCS&lt;/VesselCallSign&gt;
+    &lt;ServiceType /&gt;
+    &lt;ConstructionCompletedYear&gt;0&lt;/ConstructionCompletedYear&gt;
+    &lt;StatusLookupName&gt;Active&lt;/StatusLookupName&gt;
+    &lt;Identification&gt;1234567&lt;/Identification&gt;
+    &lt;CountryLookupName&gt;INDIA&lt;/CountryLookupName&gt;
+  &lt;/VesselSummary&gt;
+  &lt;VesselSummary&gt;
+    &lt;VesselId&gt;637873&lt;/VesselId&gt;
+    &lt;VesselName&gt;GA12456PK&lt;/VesselName&gt;
+    &lt;VesselCallSign&gt;N/A&lt;/VesselCallSign&gt;
+    &lt;ServiceType&gt;Recreational&lt;/ServiceType&gt;
+    &lt;ConstructionCompletedYear&gt;2000&lt;/ConstructionCompletedYear&gt;
+    &lt;StatusLookupName&gt;Active&lt;/StatusLookupName&gt;
+    &lt;Identification&gt;1234567890&lt;/Identification&gt;
+    &lt;ManufacturerHullNumber&gt;1234567890&lt;/ManufacturerHullNumber&gt;
+    &lt;CountryLookupName&gt;UNITED STATES&lt;/CountryLookupName&gt;
+  &lt;/VesselSummary&gt;
+&lt;/NewDataSet&gt;</getVesselSummaryXMLStringResult></getVesselSummaryXMLStringResponse></soap:Body></soap:Envelope>

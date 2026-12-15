@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><soap:Body><getVesselParticularsXMLStringResponse xmlns="https://cgmix.uscg.mil"><getVesselParticularsXMLStringResult>&lt;NewDataSet&gt;
+  &lt;VesselParticulars&gt;
+    &lt;VesselName&gt;SEA HUNTER&lt;/VesselName&gt;
+    &lt;ServiceType&gt;Recreational&lt;/ServiceType&gt;
+    &lt;ServiceSubType&gt;General&lt;/ServiceSubType&gt;
+    &lt;StatusLookupName&gt;Active&lt;/StatusLookupName&gt;
+    &lt;ConstructionCompletedYear&gt;1999&lt;/ConstructionCompletedYear&gt;
+    &lt;Identification&gt;1109415&lt;/Identification&gt;
+    &lt;IdentificationTypeLookupId&gt;6&lt;/IdentificationTypeLookupId&gt;
+    &lt;IdentificationTypeLookupName&gt;Official Number (U.S.)&lt;/IdentificationTypeLookupName&gt;
+    &lt;CountryLookupName&gt;UNITED STATES&lt;/CountryLookupName&gt;
+    &lt;CountryLookupId&gt;176948&lt;/CountryLookupId&gt;
+  &lt;/VesselParticulars&gt;
+&lt;/NewDataSet&gt;</getVesselParticularsXMLStringResult></getVesselParticularsXMLStringResponse></soap:Body></soap:Envelope>
