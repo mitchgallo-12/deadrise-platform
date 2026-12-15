@@ -1,0 +1,36 @@
+name: USCG refresh
+
+# Re-fetches every watched vessel from the Coast Guard's PSIX service. PSIX is
+# a weekly snapshot, so weekly is as often as anything can change.
+# Needs two repository secrets: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+# Until both are set, the job does nothing.
+
+on:
+  schedule:
+    - cron: "0 11 * * 2" # Tuesdays, 11:00 UTC
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then echo "ready=true" >> "$GITHUB_OUTPUT";
+          else echo "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set; skipping."; fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.secrets.outputs.ready == 'true'
+      - run: npm run uscg -- refresh --trigger schedule
+        if: steps.secrets.outputs.ready == 'true'

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { VERIFICATIONS } from "@/lib/brokerCsv";
 import { HULL_TYPES } from "@/lib/segments";
 import { requireEditor } from "@/lib/supabase/server";
@@ -20,6 +21,7 @@ export default async function Editor({ searchParams }: { searchParams: Promise<{
     <>
       <h1>Editor</h1>
       {msg && <p className="flash">{msg}</p>}
+      <p><Link href="/editor/uscg">USCG vessel records</Link>: look up documented vessels, watch them weekly, link them to Marina hulls.</p>
 
       <h2>Reader costs waiting ({subs?.length ?? 0})</h2>
       {!subs?.length ? (
