@@ -8,9 +8,10 @@ import { addEntry, addHull, setCostVisible } from "@/app/marina/actions";
 import { signEntry } from "@/app/shop/actions";
 import { sendCost } from "@/app/submit/actions";
 import { VERIFICATIONS } from "@/lib/brokerCsv";
-import { editorDesk, hullDetail, market, searchLog, shopQueue, uscgDesk, type Overview } from "@/lib/helm/data";
+import { editorDesk, hullDetail, market, searchLog, shopQueue, uscgDesk, type HullBasics, type Overview } from "@/lib/helm/data";
 import { helmHref, type Panel } from "@/lib/helm/href";
 import { summariseLog } from "@/lib/helm/summary";
+import { displacementFootnote, formatDisplacement, LOAD_CONDITION_LABELS, LOAD_CONDITIONS } from "@/lib/hullWeight";
 import { HULL_TYPES, JOB_CATEGORIES, SHOP_KINDS } from "@/lib/segments";
 import { FIELD_LABELS, type UscgField } from "@/lib/uscg/record";
 import { formatUsd } from "@/lib/valuation";
@@ -62,6 +63,38 @@ export async function drawerFor(panel: Panel, sp: DrawerParams, o: Overview): Pr
 
 /* ---------- The Marina ---------- */
 
+/** Builder's figures, spec-sheet style: weight carries an asterisk and its load condition sits underneath. */
+function HullSpecs({ hull }: { hull: HullBasics }) {
+  const weight = {
+    displacement_lb: hull.displacement_lb ?? null,
+    displacement_condition: hull.displacement_condition ?? null,
+    displacement_source: hull.displacement_source ?? null,
+  };
+  const shown = formatDisplacement(weight);
+  const rows: [string, string][] = [
+    ["Length", `${hull.length_ft} ft`],
+    ["Year", String(hull.year)],
+    ...(shown ? ([["Displacement", shown]] as [string, string][]) : []),
+    ...(hull.builder_hull_no ? ([["Hull number", hull.builder_hull_no]] as [string, string][]) : []),
+    ...(hull.hin ? ([["HIN", hull.hin]] as [string, string][]) : []),
+    ...(hull.equipment?.length ? ([["Aboard", hull.equipment.join(", ")]] as [string, string][]) : []),
+  ];
+  const foot = displacementFootnote(weight);
+  return (
+    <section className="specs" aria-label="Specifications">
+      <dl>
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd className={k === "Displacement" || k === "HIN" ? "data" : undefined}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {foot && <p className="specs-foot">{foot}</p>}
+    </section>
+  );
+}
+
 async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<DrawerContent> {
   if (!o.user) return needsAccount(here, "A boat's log is kept for its owners and captains.");
   const d = sp.id ? await hullDetail(sp.id) : null;
@@ -85,7 +118,7 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
             <div><dt>Waiting for a shop</dt><dd className="data">{s.waiting}</dd></div>
           </dl>
         </div>
-        {!!hull.equipment?.length && <p className="note">Aboard: {hull.equipment.join(", ")}</p>}
+        <HullSpecs hull={hull} />
 
         <h3>Service log</h3>
         {entries.length === 0 ? (
@@ -215,6 +248,20 @@ function registerDrawer(sp: DrawerParams): DrawerContent {
           <label className="full">Equipment, comma separated<input name="equipment" placeholder="Seakeeper 16, tower" /></label>
           <label>HIN<input name="hin" maxLength={20} /></label>
           <label>Builder hull number<input name="builder_hull_no" maxLength={20} /></label>
+          <fieldset className="full">
+            <legend className="note">Weight, as the builder states it. Leave blank if you don&apos;t have the spec sheet.</legend>
+            <div className="grid">
+              <label>Displacement, lb<input name="displacement_lb" inputMode="numeric" placeholder="68,500" /></label>
+              <label>
+                Load condition
+                <select name="displacement_condition" defaultValue="">
+                  <option value="">Choose one</option>
+                  {LOAD_CONDITIONS.map((c) => <option key={c} value={c}>{LOAD_CONDITION_LABELS[c]}</option>)}
+                </select>
+              </label>
+              <label className="full">Where the figure comes from<input name="displacement_source" maxLength={200} placeholder="Builder's spec sheet, 2016" /></label>
+            </div>
+          </fieldset>
           <div><button type="submit">Register</button></div>
         </form>
       </>

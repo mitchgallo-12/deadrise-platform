@@ -2,6 +2,7 @@
 // database, or from invented sample data when DEADRISE_SAMPLE is set.
 
 import { searchVessels, type PsixSummary } from "@/lib/uscg/psix";
+import type { LoadCondition } from "@/lib/hullWeight";
 import type { UscgField } from "@/lib/uscg/record";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isSampleMode, isVisitor, sample } from "./sample";
@@ -41,6 +42,9 @@ export type HullBasics = {
   equipment?: string[] | null;
   hin?: string | null;
   builder_hull_no?: string | null;
+  displacement_lb?: number | null;
+  displacement_condition?: LoadCondition | null;
+  displacement_source?: string | null;
 };
 
 export type HullSummary = HullBasics & {

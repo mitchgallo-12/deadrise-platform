@@ -45,7 +45,7 @@ const ENTRIES: Record<string, EntryDetail[]> = {
 };
 
 const HULLS = [
-  { id: "h1", role: "owner" as const, name: "Marsh Hen", hull_type: "convertible", length_ft: 61, year: 2016, engine_make: "CAT", engine_model: "C32", engine_count: 2, home_port: "Beaufort, NC", equipment: ["Seakeeper 16", "tower"], hin: null, builder_hull_no: "61-07" },
+  { id: "h1", role: "owner" as const, name: "Marsh Hen", hull_type: "convertible", length_ft: 61, year: 2016, engine_make: "CAT", engine_model: "C32", engine_count: 2, home_port: "Beaufort, NC", equipment: ["Seakeeper 16", "tower"], hin: null, builder_hull_no: "61-07", displacement_lb: 68500, displacement_condition: "half load" as const, displacement_source: "Builder's spec sheet (sample)" },
   { id: "h2", role: "owner" as const, name: "Second Wind", hull_type: "express", length_ft: 42, year: 2021, engine_make: "Volvo Penta", engine_model: "IPS 650", engine_count: 2, home_port: "Wrightsville Beach, NC", equipment: [], hin: null, builder_hull_no: null },
   { id: "h3", role: "captain" as const, name: "Gannet", hull_type: "center console", length_ft: 39, year: 2019, engine_make: "Mercury", engine_model: "400", engine_count: 3, home_port: "Hatteras, NC", equipment: [], hin: null, builder_hull_no: null },
 ];
