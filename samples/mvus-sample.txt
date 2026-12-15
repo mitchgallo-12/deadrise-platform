@@ -1,0 +1,4 @@
+Vessel Number	Vessel Name	HIN	Builder	Year Built	Registered Length	Hailing Port City	Hailing Port State	Managing Owner Name	Service Type
+0900001	SAMPLE WIND	SMP61012K516	Sample Boatworks	2016	56.4	WANCHESE	NC	SAMPLE HOLDINGS LLC	Recreational
+0900002	SAMPLE TIDE	SMP54007B020	Sample Custom Yachts	2020	48.1	BEAUFORT	SC	SAMPLE MARINE LLC	Recreational
+0900003	SAMPLE BARGE		Sample Shipyard	1998	120	MOBILE	AL	SAMPLE TOWING INC	Towing
