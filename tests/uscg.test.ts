@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { mapColumns, mvusRow } from "../src/lib/uscg/mvus";
+import { detectMvusLayout, mapColumns, mvusRow, splitRecord, VESDOC_COLUMN_COUNT, vesdocRow } from "../src/lib/uscg/mvus";
 import { documentLine, fetchVessel, parsePsixResponse, psixHin, psixRecord, psixText, searchVessels, soapEnvelope } from "../src/lib/uscg/psix";
 import { cleanDate, cleanNumber, normalizeHin, normalizeOfficialNumber } from "../src/lib/uscg/record";
 
@@ -241,5 +241,75 @@ describe("MVUS file", () => {
     expect(rec.official_number).toBe("123456");
     expect(rec.values).toMatchObject({ hailing_port: "WANCHESE, NC", hin: "SMP61012K516", length_ft: "56.4", managing_owner: "SAMPLE HOLDINGS LLC" });
     expect(JSON.stringify(rec)).not.toContain("Main St");
+  });
+});
+
+describe("MVUS vesdoc layout (no heading row)", () => {
+  const sample = readFileSync(join(__dirname, "..", "samples", "mvus-vesdoc-sample.txt"), "latin1");
+
+  /** Reassemble records the way the import script does, across line breaks inside quotes. */
+  function records(text: string) {
+    const lines = text.split(/\r?\n/);
+    const layout = detectMvusLayout(lines[0]);
+    const out: string[][] = [];
+    let pending = "";
+    for (const line of lines) {
+      const t = pending ? `${pending}\n${line}` : line;
+      if (!t.trim()) continue;
+      const cells = splitRecord(t, layout.delimiter);
+      if (!cells) pending = t;
+      else {
+        pending = "";
+        out.push(cells);
+      }
+    }
+    return { layout, out };
+  }
+
+  it("recognises the layout and keeps a record whole across a line break", () => {
+    const { layout, out } = records(sample);
+    expect(layout.kind).toBe("vesdoc");
+    expect(out).toHaveLength(3);
+    expect(out.every((r) => r.length === VESDOC_COLUMN_COUNT)).toBe(true);
+    expect(out[1][1]).toBe("TIDE, TOO");
+  });
+
+  it("refuses a headerless file whose column count has changed", () => {
+    expect(() => detectMvusLayout('"1","A","","1234"')).toThrow(/78/);
+  });
+
+  it("still treats a tab file with headings as before", () => {
+    expect(detectMvusLayout("Vessel Number\tVessel Name").kind).toBe("headings");
+  });
+
+  it("reads the fields we keep and nothing from the owner address", () => {
+    const { out } = records(sample);
+    const rec = vesdocRow(out[0])!;
+    expect(rec).toMatchObject({ psix_vessel_id: 900001, official_number: "900001", hin: "SMP61012K516" });
+    expect(rec.values).toMatchObject({
+      vessel_name: "SAMPLE WIND", call_sign: "WDA1234", builder: "SAMPLE BOATWORKS INC", year_built: "2016",
+      length_ft: "56.4", breadth_ft: "17.1", depth_ft: "8.9", gross_tons: "62", net_tons: "49",
+      hailing_port: "WANCHESE, NC", place_built: "WANCHESE, NC", hull_material: "FRP (Fiberglass)",
+      service_type: "Recreational", flag: "US", managing_owner: "SAMPLE HOLDINGS LLC",
+    });
+    expect(JSON.stringify(rec)).not.toMatch(/Sample Street|SAMPLE TOWN/);
+  });
+
+  it("drops placeholders and falls back to the completion builder and a HIN-shaped hull number", () => {
+    const { out } = records(sample);
+    const rec = vesdocRow(out[1])!;
+    expect(rec.hin).toBe("SMP54007B020");
+    expect(rec.values.builder).toBe("SAMPLE CUSTOM YACHTS");
+    expect(rec.values).not.toHaveProperty("call_sign");
+    expect(rec.values).not.toHaveProperty("year_built");
+    expect(rec.values).not.toHaveProperty("place_built");
+    expect(JSON.stringify(rec)).not.toContain("Line two");
+  });
+
+  it("ignores a builder's own hull number and applies the filters", () => {
+    const { out } = records(sample);
+    expect(vesdocRow(out[2])!.hin).toBeNull();
+    expect(vesdocRow(out[2], { states: ["NC"] })).toBeNull();
+    expect(vesdocRow(out[0], { states: ["NC"], builders: ["sample boatworks"], minLength: 50 })).not.toBeNull();
   });
 });

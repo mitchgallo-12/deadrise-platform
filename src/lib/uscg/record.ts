@@ -66,6 +66,13 @@ export function normalizeHin(s: string | null | undefined): string | null {
   return v || null;
 }
 
+/**
+ * Shaped like a HIN: a three-letter maker's code and 12 characters, or up to
+ * 14 with a country prefix. Used where a column can also hold a builder's own
+ * hull number ("758"), which is not a HIN.
+ */
+export const HIN_SHAPE = /^[A-Z]{3}[A-Z0-9]{9,11}$/;
+
 /** Same rule as normalize_official_number() in the database. */
 export function normalizeOfficialNumber(s: string | null | undefined): string | null {
   const v = (s ?? "").replace(/[^0-9]/g, "").replace(/^0+/, "");
