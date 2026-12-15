@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Drawer } from "@/components/helm/Drawer";
 import { drawerFor, SearchForm, type DrawerParams } from "@/components/helm/drawers";
 import { fmtDate, fmtHours, hullSpec } from "@/components/helm/format";
-import { CONFIDENCE, Dial, RangeAxis, RangeBar, SignedDial, StatusLight } from "@/components/helm/gauges";
+import { CONFIDENCE, Dial, TrendMark, type Trend, RangeAxis, RangeBar, SignedDial, StatusLight } from "@/components/helm/gauges";
 import { HelmKeys } from "@/components/helm/HelmKeys";
 import { Instrument } from "@/components/helm/Instrument";
 import { SignInForm } from "@/components/helm/SignIn";
@@ -82,6 +82,7 @@ function Readout({
   tone,
   fraction,
   size,
+  trend,
 }: {
   label: string;
   value: React.ReactNode;
@@ -89,8 +90,9 @@ function Readout({
   tone?: "alert";
   fraction?: number;
   size?: "sm" | "md";
+  trend?: Trend;
 }) {
-  const dial = <Dial value={value} label={label} fraction={fraction} tone={tone} size={size} />;
+  const dial = <Dial value={value} label={label} fraction={fraction} tone={tone} size={size} trend={trend} />;
   return href ? (
     <Link className="readout" href={href} scroll={false}>{dial}</Link>
   ) : (
@@ -104,6 +106,7 @@ function Bearings({ o }: { o: Overview }) {
   const jobs = o.hulls.reduce((n, h) => n + h.jobs, 0);
   const signed = o.hulls.reduce((n, h) => n + h.signed, 0);
   const waiting = o.hulls.reduce((n, h) => n + h.waiting, 0);
+  const jobs30 = o.hulls.reduce((n, h) => n + h.jobsLast30, 0);
   const firstWaiting = o.hulls.find((h) => h.waiting > 0);
   return (
     <section className="bearings" aria-label="Bearings">
@@ -111,7 +114,7 @@ function Bearings({ o }: { o: Overview }) {
       {o.user ? (
         <>
           <Readout label={o.hulls.length === 1 ? "Boat in the Marina" : "Boats in the Marina"} value={o.hulls.length} />
-          <Readout label="Jobs logged" value={jobs} />
+          <Readout label="Jobs logged" value={jobs} trend={jobs30 ? { dir: "up", text: `${jobs30} in 30 days` } : undefined} />
           <Readout label="Signed by the shop" value={jobs ? `${Math.round((signed / jobs) * 100)}%` : "–"} fraction={jobs ? signed / jobs : 0} />
           <Readout
             label="Waiting for a shop"
@@ -203,7 +206,15 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
               <div className="hull-gauges">
                 <SignedDial signed={h.signed} jobs={h.jobs} />
                 <dl className="readings">
-                  <div><dt>Hours</dt><dd className="data">{fmtHours(h.hours)}</dd></div>
+                  <div>
+                    <dt>Hours</dt>
+                    <dd>
+                      <span className="data">{fmtHours(h.hours)}</span>
+                      {h.hoursRun && h.hoursRun.hours > 0 && (
+                        <TrendMark trend={{ dir: "up", text: `${fmtHours(h.hoursRun.hours)} since ${fmtDate(h.hoursRun.since).replace(/ \d{4}$/, "")}` }} />
+                      )}
+                    </dd>
+                  </div>
                   <div><dt>Last work</dt><dd>{fmtDate(h.lastOn)}</dd></div>
                   <div><dt>Logged spend</dt><dd className="data">{formatUsd(h.spend)}</dd></div>
                 </dl>

@@ -104,22 +104,37 @@ a.readout:hover { background: rgba(236, 234, 227, 0.05); }
 .readout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 4px; }
 
 /* Dials */
-.dial { position: relative; margin: 0 auto; display: grid; justify-items: center; width: 124px; }
+.dial { position: relative; margin: 0 auto; display: grid; justify-items: center; width: 116px; }
 .dial svg { width: 100%; height: auto; display: block; overflow: visible; }
 .dial-track { fill: none; stroke: rgba(236, 234, 227, 0.1); stroke-width: 3; stroke-linecap: round; }
 .dial-value { fill: none; stroke: var(--ivory); stroke-width: 3; stroke-linecap: round; }
 .dial-tick { stroke: rgba(236, 234, 227, 0.32); stroke-width: 1.2; stroke-linecap: round; }
 .dial-needle { stroke: var(--brass); stroke-width: 2; stroke-linecap: round; }
 .dial-hub { fill: var(--brass); }
-.dial-read { position: absolute; top: 38%; left: 0; right: 0; text-align: center; transform: translateY(-50%); font: 600 30px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
-.dial:has(.dial-needle) .dial-read { top: 66%; font-size: 21px; }
-.dial figcaption { margin-top: -10px; text-align: center; font: italic 400 14.5px/1.25 "EB Garamond", Georgia, serif; color: var(--soft-light); max-width: 15ch; }
+.dial-face { position: relative; width: 100%; }
+.dial-read { position: absolute; top: 50%; left: 0; right: 0; text-align: center; transform: translateY(-50%); font: 600 30px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.dial-gauge .dial-read { top: 74%; font-size: 21px; }
+.dial figcaption { margin-top: 4px; text-align: center; font: italic 400 14.5px/1.25 "EB Garamond", Georgia, serif; color: var(--soft-light); max-width: 15ch; }
+.clock-bezel { fill: none; stroke: rgba(236, 234, 227, 0.22); stroke-width: 2.5; }
+.clock-face { fill: rgba(236, 234, 227, 0.03); stroke: rgba(236, 234, 227, 0.08); stroke-width: 1; }
+.clock-mark { stroke: rgba(236, 234, 227, 0.3); stroke-width: 1.1; stroke-linecap: round; }
+.clock-mark-q { stroke: rgba(236, 234, 227, 0.55); stroke-width: 1.6; }
+.clock-lubber { fill: var(--ivory); }
+.dial-clock .dial-read { font-size: 27px; }
+.dial-sm.dial-clock .dial-read { font-size: 20px; }
+.dial-alert .clock-bezel { stroke: var(--brass); filter: drop-shadow(0 0 4px rgba(196, 149, 42, 0.5)); }
+.dial-alert .clock-lubber { fill: var(--brass); }
+.trend { display: block; margin-top: 2px; font: italic 400 13px/1.3 "EB Garamond", Georgia, serif; color: var(--ivory); white-space: nowrap; }
+.trend > span[aria-hidden] { font-style: normal; font-size: 9px; vertical-align: 1px; color: var(--verd-light); }
+.trend-down > span[aria-hidden] { color: #d08a80; }
+.readings dd .trend { display: block; text-align: right; font-size: 12.5px; color: var(--soft-light); }
 .dial-alert .dial-track { stroke: rgba(196, 149, 42, 0.55); filter: drop-shadow(0 0 4px rgba(196, 149, 42, 0.45)); }
 .dial-alert .dial-read { color: var(--brass); }
 .dial-sm { width: 92px; }
 .dial-sm .dial-read { font-size: 22px; }
-.dial-sm:has(.dial-needle) .dial-read { top: 70%; font-size: 16px; }
-.dial-sm figcaption { font-size: 13px; margin-top: -8px; }
+.dial-sm.dial-gauge .dial-read { top: 76%; font-size: 16px; }
+.dial-sm figcaption { font-size: 13px; }
+.dial-gauge figcaption { margin-top: -8px; }
 
 /* ---------- Deck of panels ---------- */
 .deck { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: dense; gap: 16px; }
