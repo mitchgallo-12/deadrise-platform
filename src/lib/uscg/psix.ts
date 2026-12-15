@@ -10,7 +10,7 @@
 // documentation with their issue and expiry dates. What it does not give:
 // owners, addresses, builder, hailing port or any history. See README.
 import { XMLParser } from "fast-xml-parser";
-import { cleanDate, cleanNumber, cleanText, compact, normalizeHin, normalizeOfficialNumber, type UscgRecord } from "./record";
+import { cleanDate, cleanNumber, cleanText, compact, normalizeHin, normalizeOfficialNumber, HIN_SHAPE, type UscgRecord } from "./record";
 
 export const PSIX_URL = process.env.USCG_PSIX_URL || "https://cgmix.uscg.mil/xml/PSIXData.asmx";
 const NS = "https://cgmix.uscg.mil";
@@ -157,7 +157,7 @@ export function psixHin(r: PsixRow): string | null {
   const hin = normalizeHin(psixText(r.HIN));
   if (hin) return hin;
   const hull = normalizeHin(psixText(r.ManufacturerHullNumber));
-  return hull && /^[A-Z]{3}[A-Z0-9]{9,11}$/.test(hull) ? hull : null;
+  return hull && HIN_SHAPE.test(hull) ? hull : null;
 }
 
 /**

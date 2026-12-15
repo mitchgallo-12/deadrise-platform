@@ -7,11 +7,12 @@
 //   npm run uscg -- psix --official-number 1234567
 //   npm run uscg -- psix --name "SECOND WIND" [--year 2016]
 //       Look a vessel up in PSIX and import what is found (25 at most).
-//   npm run uscg -- mvus ./CGVESSELS.txt --release 2026-05 --state NC,SC,VA \
+//   npm run uscg -- mvus ./vesdocDec26Rtab.txt --release 2026-12 --state NC,SC,VA \
 //       --min-length 35 --max-length 95 [--builder "Jarrett Bay,Scarborough"] \
 //       [--service recreational] [--map "Their Heading=field"] [--dry-run]
-//       Import the documented vessels in an MVUS tab-delimited file that pass
-//       the filters.
+//       Import the documented vessels in an MVUS file (unzipped) that pass the
+//       filters. Reads both the headerless vesdoc layout and the older
+//       tab-delimited one with a heading row; --map only applies to the latter.
 //
 // Needs NEXT_PUBLIC_SUPABASE_URL (or SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY.
 // The service role key bypasses row-level security: keep it out of the
@@ -22,7 +23,7 @@ import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { finishRun, ingest, startRun, type Trigger } from "../src/lib/uscg/ingest";
-import { mapColumns, mvusRow, type MvusFilter } from "../src/lib/uscg/mvus";
+import { detectMvusLayout, mapColumns, mvusRow, splitRecord, VESDOC_COLUMNS, vesdocRow, type MvusFilter, type MvusLayout } from "../src/lib/uscg/mvus";
 import { fetchVessel, searchVessels } from "../src/lib/uscg/psix";
 import { USCG_FIELDS, type UscgField } from "../src/lib/uscg/record";
 
@@ -146,29 +147,49 @@ async function mvus(db: SupabaseClient | null, file: string) {
   const fetchedAt = /^\d{4}-\d{2}(-\d{2})?$/.test(opt.release) ? new Date(`${opt.release.length === 7 ? `${opt.release}-01` : opt.release}T12:00:00Z`) : new Date();
 
   const lines = createInterface({ input: createReadStream(file, "latin1"), crlfDelay: Infinity });
+  let layout: MvusLayout | null = null;
   let cols: ReturnType<typeof mapColumns>["used"] | null = null;
   let run: string | null = null;
   let read = 0;
   let kept = 0;
+  let pending = "";
   try {
     for await (const line of lines) {
-      if (!line.trim()) continue;
-      const cells = line.split("\t");
-      if (!cols) {
-        const m = mapColumns(cells, extra);
-        cols = m.used;
-        console.log(`Using: ${m.used.map((c) => `${c.heading} -> ${c.field}`).join(", ")}`);
-        console.log(`Not read: ${m.ignored.join(", ") || "none"}`);
-        if (db && !opt["dry-run"]) run = await startRun(db, "mvus", trigger, `${sourceRef}, filter ${JSON.stringify(filter)}`);
+      // A quoted cell can run over a line break: keep reading until it closes.
+      const text = pending ? `${pending}\n${line}` : line;
+      if (!text.trim()) continue;
+      if (!layout) {
+        layout = detectMvusLayout(text);
+        console.log(layout.kind === "vesdoc" ? "Layout: vesdoc (no heading row, quoted commas, fixed column order)" : "Layout: heading row");
+      }
+      const cells = splitRecord(text, layout.delimiter);
+      if (!cells) {
+        pending = text;
         continue;
       }
+      pending = "";
+      if (!cols) {
+        if (layout.kind === "vesdoc") {
+          cols = VESDOC_COLUMNS;
+          console.log(`Using: ${cols.map((c) => `${c.index + 1} ${c.heading} -> ${c.field}`).join(", ")}`);
+          console.log("Not read: every other column, owner addresses and person names included");
+        } else {
+          const m = mapColumns(cells, extra);
+          cols = m.used;
+          console.log(`Using: ${m.used.map((c) => `${c.heading} -> ${c.field}`).join(", ")}`);
+          console.log(`Not read: ${m.ignored.join(", ") || "none"}`);
+        }
+        if (db && !opt["dry-run"]) run = await startRun(db, "mvus", trigger, `${sourceRef}, filter ${JSON.stringify(filter)}`);
+        if (layout.kind === "headings") continue;
+      }
       read++;
-      const rec = mvusRow(cells, cols, filter);
+      const rec = layout.kind === "vesdoc" ? vesdocRow(cells, filter) : mvusRow(cells, cols, filter);
       if (!rec) continue;
       kept++;
       if (run && db) await ingest(db, run, "mvus", sourceRef, fetchedAt, rec);
       else if (kept <= 20) console.log(`  ${rec.official_number}  ${rec.values.vessel_name ?? ""}  ${rec.values.builder ?? ""}  ${rec.values.hailing_port ?? ""}`);
     }
+    if (pending) throw new Error("The file ends inside a quoted cell: it may be cut short.");
     console.log(`${read} vessels in the file, ${kept} passed the filter${run ? " and were imported" : " (dry run, nothing written)"}.`);
     if (run && db) await finishRun(db, run);
   } catch (e) {
