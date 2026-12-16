@@ -33,6 +33,8 @@ refreshed and closed with Back. The old page addresses redirect to their drawer.
 | `editor` | Editors | Review reader costs, record sales, import a broker CSV, track listings and price changes |
 | `uscg` | Editors | Look up documented vessels in the Coast Guard's PSIX service, watch them weekly, link them to Marina hulls |
 | `signin` | Anyone | Email-link sign-in |
+| `hulls` | Anyone | The Coast Guard register: every documented Carolina hull we hold, filtered by builder, name, official number or HIN, or to boats listed on YachtWorld |
+| `vessel` | Anyone | One hull's page (`/?panel=vessel&on=<official number>`): her public Coast Guard record, renames, and links to YachtWorld listings an editor matched to her |
 | `likes` | Members | You might like: boats other members have offered that resemble yours, a way to message their owners, and YachtWorld searches for boats like each of yours |
 
 ### Trying it without a database
@@ -218,3 +220,23 @@ editors and the public.
   (the calculation is in `src/lib/valuation.ts` and tested; it needs a way to
   publish it without exposing individual sales)
 - Crew board, broker partner logins, and the boat-and-slip marketplace
+
+## Hull pages and YachtWorld links
+
+Anyone can browse the Coast Guard register and open a page for each hull. The
+public reads it through `hull_register()` and `hull_page()`, which return only
+the fields in `uscg_public_fields()`: never the managing owner, certificates or
+call sign. The Coast Guard tables themselves stay editors only.
+
+Where an editor has matched a hull to a YachtWorld listing by hand, her page
+links to it. We keep the listing address, how sure the match is and the day it
+was checked, and nothing else: no price, location, photo or text, and nothing is
+fetched from YachtWorld. To load a new round of matches from the editor's
+spreadsheet:
+
+```sh
+npm run listing-links -- ./yachtworld-hull-matches.csv --checked 2026-12-15 > links.sql
+```
+
+The script reads only the `official_number`, `listing_url` and `match` columns
+and writes an insert that is safe to run twice. Paste it into the SQL editor.
