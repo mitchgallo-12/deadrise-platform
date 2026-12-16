@@ -47,6 +47,57 @@ export async function addHull(form: FormData) {
   back(hullPath(data!.id), "Registered. Its service log starts here.");
 }
 
+/**
+ * Change the particulars of a boat already in the Marina: weight, engines,
+ * equipment and the rest. Owners and editors only; the database holds to that
+ * whatever this page does. A blank builder clears it, a blank weight clears
+ * the weight with its load and source.
+ */
+export async function updateHull(hullId: string, form: FormData) {
+  const path = hullPath(hullId);
+  const editPath = helmHref({ panel: "hull", id: hullId, edit: "1" });
+  const { db } = await requireUser(path);
+  const parsed = hullForm.safeParse(fields(form));
+  if (!parsed.success) back(editPath, firstError(parsed.error));
+  const builder = (form.get("builder") as string | null)?.trim().slice(0, 80) || null;
+  let builder_id: string | null = null;
+  if (builder) {
+    try {
+      builder_id = await builderId(db, builder);
+    } catch (e) {
+      back(editPath, (e as Error).message);
+    }
+  }
+  // Name the columns one by one, so nothing else on the row can be set from here.
+  const h = parsed.data!;
+  const { data, error } = await db
+    .from("hulls")
+    .update({
+      name: h.name,
+      hull_type: h.hull_type,
+      length_ft: h.length_ft,
+      year: h.year,
+      engine_make: h.engine_make,
+      engine_model: h.engine_model,
+      engine_count: h.engine_count,
+      equipment: h.equipment,
+      hin: h.hin,
+      builder_hull_no: h.builder_hull_no,
+      home_port: h.home_port,
+      displacement_lb: h.displacement_lb,
+      displacement_condition: h.displacement_condition,
+      displacement_source: h.displacement_source,
+      builder_id,
+    })
+    .eq("id", hullId)
+    .select("id");
+  if (error) back(editPath, error.code === "23505" ? "Another boat in the Marina already has that HIN." : error.message);
+  // Row-level security turns a refused update into zero rows, not an error.
+  if (!data?.length) back(path, "Only her owners can change her particulars.");
+  revalidatePath("/");
+  back(path, "Saved.");
+}
+
 export async function addEntry(hullId: string, form: FormData) {
   const path = hullPath(hullId);
   const { db } = await requireUser(path);

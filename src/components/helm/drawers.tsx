@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { addListing, addPriceChange, addSale, importBrokerFile, reviewSubmission } from "@/app/editor/actions";
 import { linkHull, setWatch, trackPsixVessel } from "@/app/editor/uscg/actions";
-import { addEntry, addHull, askAboutBoat, dismissInquiry, setBuilder, setCostVisible, setOffer, withdrawOffer } from "@/app/marina/actions";
+import { addEntry, addHull, askAboutBoat, dismissInquiry, setBuilder, setCostVisible, setOffer, updateHull, withdrawOffer } from "@/app/marina/actions";
 import { signEntry } from "@/app/shop/actions";
 import { sendCost } from "@/app/submit/actions";
 import { VERIFICATIONS } from "@/lib/brokerCsv";
@@ -108,6 +108,8 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
   const { hull, entries, shops, uscg, isOwner, offer, inquiries, builders } = d;
   const s = summariseLog(entries);
   const add = addEntry.bind(null, hull.id);
+  // The database lets owners and editors change a boat; captains keep the log.
+  const canEdit = isOwner || o.isEditor;
 
   return {
     kicker: hullSpec(hull),
@@ -125,6 +127,18 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
           </dl>
         </div>
         <HullSpecs hull={hull} />
+        {canEdit ? (
+          <details className="fold" open={sp.edit === "1"}>
+            <summary>{hull.displacement_lb == null ? "Add her weight and particulars" : "Edit her particulars"}</summary>
+            <form action={updateHull.bind(null, hull.id)} className="grid">
+              <HullFields hull={hull} builders={builders} />
+              <div><button type="submit">Save</button></div>
+              <p className="note full">Clear a field to remove it. Her service log and Coast Guard record are not changed here.</p>
+            </form>
+          </details>
+        ) : (
+          hull.displacement_lb == null && <p className="note">Her owners can add her weight and other particulars.</p>
+        )}
 
         <h3>Service log</h3>
         {entries.length === 0 ? (
@@ -237,6 +251,50 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
   };
 }
 
+/**
+ * The particulars of a boat, shared by Register and Edit. Given a hull, each
+ * field starts from what is saved, so an edit changes only what is touched.
+ */
+function HullFields({ hull, builders }: { hull?: HullBasics; builders?: string[] }) {
+  const listId = builders ? "hull-builder-list" : undefined;
+  return (
+    <>
+      <label>Name<input name="name" required maxLength={80} defaultValue={hull?.name} /></label>
+      <label>
+        Type
+        <select name="hull_type" defaultValue={hull?.hull_type ?? "convertible"}>
+          {HULL_TYPES.map((t) => <option key={t}>{t}</option>)}
+        </select>
+      </label>
+      <label>Builder<input name="builder" maxLength={80} placeholder="Jarrett Bay" list={listId} defaultValue={hull?.builder ?? ""} /></label>
+      {builders && listId && <BuilderList id={listId} builders={builders} />}
+      <label>Length, ft<input name="length_ft" type="number" step="0.1" min={10} max={300} required defaultValue={hull?.length_ft} /></label>
+      <label>Year<input name="year" type="number" min={1900} max={2100} required defaultValue={hull?.year} /></label>
+      <label>Engine make<input name="engine_make" placeholder="CAT" defaultValue={hull?.engine_make ?? ""} /></label>
+      <label>Engine model<input name="engine_model" placeholder="C32" defaultValue={hull?.engine_model ?? ""} /></label>
+      <label>Engines<input name="engine_count" type="number" min={0} max={6} defaultValue={hull?.engine_count ?? 2} /></label>
+      <label>Home port<input name="home_port" placeholder="Beaufort, NC" defaultValue={hull?.home_port ?? ""} /></label>
+      <label className="full">Equipment, comma separated<input name="equipment" placeholder="Seakeeper 16, tower" defaultValue={hull?.equipment?.join(", ") ?? ""} /></label>
+      <label>HIN<input name="hin" maxLength={20} defaultValue={hull?.hin ?? ""} /></label>
+      <label>Builder hull number<input name="builder_hull_no" maxLength={20} defaultValue={hull?.builder_hull_no ?? ""} /></label>
+      <fieldset className="full">
+        <legend className="note">Weight, as the builder states it. Leave blank if you don&apos;t have the spec sheet.</legend>
+        <div className="grid">
+          <label>Displacement, lb<input name="displacement_lb" inputMode="numeric" placeholder="68,500" defaultValue={hull?.displacement_lb ?? ""} /></label>
+          <label>
+            Load condition
+            <select name="displacement_condition" defaultValue={hull?.displacement_condition ?? ""}>
+              <option value="">Choose one</option>
+              {LOAD_CONDITIONS.map((c) => <option key={c} value={c}>{LOAD_CONDITION_LABELS[c]}</option>)}
+            </select>
+          </label>
+          <label className="full">Where the figure comes from<input name="displacement_source" maxLength={200} placeholder="Builder's spec sheet, 2016" defaultValue={hull?.displacement_source ?? ""} /></label>
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
 function registerDrawer(sp: DrawerParams): DrawerContent {
   return {
     kicker: "The Marina",
@@ -246,37 +304,7 @@ function registerDrawer(sp: DrawerParams): DrawerContent {
         <Flash msg={sp.msg} />
         <p className="soft">Name, type, length and year are enough to start. The rest can follow when you have the papers to hand.</p>
         <form action={addHull} className="grid">
-          <label>Name<input name="name" required maxLength={80} /></label>
-          <label>
-            Type
-            <select name="hull_type" defaultValue="convertible">
-              {HULL_TYPES.map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </label>
-          <label>Builder<input name="builder" maxLength={80} placeholder="Jarrett Bay" /></label>
-          <label>Length, ft<input name="length_ft" type="number" step="0.1" min={10} max={300} required /></label>
-          <label>Year<input name="year" type="number" min={1900} max={2100} required /></label>
-          <label>Engine make<input name="engine_make" placeholder="CAT" /></label>
-          <label>Engine model<input name="engine_model" placeholder="C32" /></label>
-          <label>Engines<input name="engine_count" type="number" min={0} max={6} defaultValue={2} /></label>
-          <label>Home port<input name="home_port" placeholder="Beaufort, NC" /></label>
-          <label className="full">Equipment, comma separated<input name="equipment" placeholder="Seakeeper 16, tower" /></label>
-          <label>HIN<input name="hin" maxLength={20} /></label>
-          <label>Builder hull number<input name="builder_hull_no" maxLength={20} /></label>
-          <fieldset className="full">
-            <legend className="note">Weight, as the builder states it. Leave blank if you don&apos;t have the spec sheet.</legend>
-            <div className="grid">
-              <label>Displacement, lb<input name="displacement_lb" inputMode="numeric" placeholder="68,500" /></label>
-              <label>
-                Load condition
-                <select name="displacement_condition" defaultValue="">
-                  <option value="">Choose one</option>
-                  {LOAD_CONDITIONS.map((c) => <option key={c} value={c}>{LOAD_CONDITION_LABELS[c]}</option>)}
-                </select>
-              </label>
-              <label className="full">Where the figure comes from<input name="displacement_source" maxLength={200} placeholder="Builder's spec sheet, 2016" /></label>
-            </div>
-          </fieldset>
+          <HullFields />
           <div><button type="submit">Register</button></div>
         </form>
       </>

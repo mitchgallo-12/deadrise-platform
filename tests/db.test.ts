@@ -112,6 +112,30 @@ describe("hulls and the service log", () => {
     expect(h).toEqual([{ displacement_lb: 68500, displacement_condition: "half load" }]);
   });
 
+  it("lets owners and editors change a registered boat's particulars, and nobody else", async () => {
+    await as(OWNER, (q) =>
+      q.query("insert into public.hull_members (hull_id, user_id, role) values ($1, $2, 'captain')", [hullId, SHOP_TECH]),
+    );
+    const update = "update public.hulls set displacement_lb = $2, displacement_condition = 'dry', engine_count = 3 where id = $1 returning id";
+    // A refused update under row-level security changes nothing and returns no rows.
+    const captain = await as(SHOP_TECH, (q) => q.query(update, [hullId, 50000]));
+    expect(captain.rows).toHaveLength(0);
+    const stranger = await as(OTHER_OWNER, (q) => q.query(update, [hullId, 51000]));
+    expect(stranger.rows).toHaveLength(0);
+    const editor = await as(EDITOR, (q) => q.query(update, [hullId, 52000]));
+    expect(editor.rows).toHaveLength(1);
+    const owner = await as(OWNER, (q) =>
+      q.query(
+        "update public.hulls set displacement_lb = 68500, displacement_condition = 'half load', engine_count = 2 where id = $1 returning id",
+        [hullId],
+      ),
+    );
+    expect(owner.rows).toHaveLength(1);
+    const h = await rows("select displacement_lb, displacement_condition, engine_count from public.hulls where id = $1", [hullId]);
+    expect(h).toEqual([{ displacement_lb: 68500, displacement_condition: "half load", engine_count: 2 }]);
+    await rows("delete from public.hull_members where hull_id = $1 and user_id = $2", [hullId, SHOP_TECH]);
+  });
+
   it("hides the hull from other owners", async () => {
     const r = await as(OTHER_OWNER, (q) => q.query("select id from public.hulls where id = $1", [hullId]));
     expect(r.rows).toHaveLength(0);
