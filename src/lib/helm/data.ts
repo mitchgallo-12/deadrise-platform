@@ -5,6 +5,7 @@ import { searchVessels, type PsixSummary } from "@/lib/uscg/psix";
 import type { LoadCondition } from "@/lib/hullWeight";
 import type { UscgField } from "@/lib/uscg/record";
 import type { Suggestion } from "@/lib/listings/suggest";
+import { normalizeOfficialNumber } from "@/lib/listings/matches";
 import { supabaseServer } from "@/lib/supabase/server";
 import { isSampleMode, isVisitor, sample } from "./sample";
 
@@ -85,6 +86,8 @@ export type Overview = {
   /** Boats other members have put forward that resemble one of yours. */
   suggestions: Suggestion[];
   suggestionsError: string | null;
+  /** The public Coast Guard register of hulls, for its panel on the console. */
+  register: { total: number; listed: number; builders: { builder: string; vessels: number }[] } | null;
 };
 
 export type UscgRow = { field: UscgField; value: string; source_ref: string; last_seen_at: string };
@@ -182,6 +185,11 @@ export async function overview(): Promise<Overview> {
   if (isSampleMode()) return sample.overview();
   const { db, user, isEditor, shopIds } = await session();
   const market = db.rpc("market_segments", { p_months: 24 });
+  const reg = Promise.all([
+    db.rpc("hull_register", { p_limit: 1 }),
+    db.rpc("hull_register", { p_listed: true, p_limit: 1 }),
+    db.rpc("hull_register_builders"),
+  ]);
 
   let hulls: HullSummary[] = [];
   let shopWaiting = 0;
@@ -233,7 +241,16 @@ export async function overview(): Promise<Overview> {
   }
 
   const { data: segs, error } = await market;
+  const [all, listed, builders] = await reg;
+  const total = (r: { data: unknown }) => Number(((r.data ?? []) as { total: number }[])[0]?.total ?? 0);
   return {
+    register: all.error
+      ? null
+      : {
+          total: total(all),
+          listed: total(listed),
+          builders: ((builders.data ?? []) as { builder: string; vessels: number }[]).map((b) => ({ ...b, vessels: Number(b.vessels) })),
+        },
     user: user ? { email: user.email ?? null } : null,
     isEditor,
     isShop: shopIds.length > 0,
@@ -397,3 +414,73 @@ export async function uscgDesk(lookup: PsixLookup): Promise<{ desk: UscgDesk; re
   };
 }
 
+
+/* ---------- Hull pages: the public Coast Guard register ---------- */
+
+export type RegisterSort = "name" | "year" | "length" | "builder";
+export const REGISTER_SORTS: readonly RegisterSort[] = ["name", "year", "length", "builder"];
+export const REGISTER_PAGE = 50;
+
+export type RegisterQuery = { q?: string; builder?: string; listed?: boolean; sort?: RegisterSort; page?: number };
+export type RegisterRow = {
+  official_number: string;
+  vessel_name: string | null;
+  builder: string | null;
+  year_built: number | null;
+  length_ft: number | null;
+  hailing_port: string | null;
+  /** Strong or likely YachtWorld matches. */
+  listings: number;
+};
+export type Register = { rows: RegisterRow[]; total: number; builders: { builder: string; vessels: number }[]; error: string | null };
+
+export type ListingLinkRow = { url: string; match: "strong" | "likely" | "possible"; checked_on: string };
+export type HullPage = {
+  official_number: string;
+  values: { field: UscgField; value: string; source_ref: string; first_seen_at: string; last_seen_at: string }[];
+  changes: { field: "vessel_name" | "hailing_port"; old_value: string; new_value: string; changed_by: string; source_ref: string }[];
+  listings: ListingLinkRow[];
+};
+
+/** Anyone may browse; the database returns only the public fields. */
+export async function hullRegister(query: RegisterQuery): Promise<Register> {
+  const page = Math.max(1, query.page ?? 1);
+  if (isSampleMode()) return sample.register(query, page);
+  const db = await supabaseServer();
+  const [list, builders] = await Promise.all([
+    db.rpc("hull_register", {
+      p_query: query.q || null,
+      p_builder: query.builder || null,
+      p_listed: !!query.listed,
+      p_sort: query.sort ?? "name",
+      p_limit: REGISTER_PAGE,
+      p_offset: (page - 1) * REGISTER_PAGE,
+    }),
+    db.rpc("hull_register_builders"),
+  ]);
+  const rows = (list.data ?? []) as (RegisterRow & { total: number })[];
+  return {
+    rows: rows.map(({ total: _t, ...r }) => ({ ...r, length_ft: r.length_ft == null ? null : Number(r.length_ft) })),
+    total: rows.length ? Number(rows[0].total) : 0,
+    builders: ((builders.data ?? []) as { builder: string; vessels: number }[]).map((b) => ({ ...b, vessels: Number(b.vessels) })),
+    error: list.error?.message ?? builders.error?.message ?? null,
+  };
+}
+
+/** Null when no vessel has that official number. */
+export async function hullPage(officialNumber: string): Promise<HullPage | null> {
+  if (isSampleMode()) return sample.hullPage(officialNumber);
+  const db = await supabaseServer();
+  const [{ data: values }, { data: changes }, { data: listings }] = await Promise.all([
+    db.rpc("hull_page", { p_official_number: officialNumber }),
+    db.rpc("hull_page_changes", { p_official_number: officialNumber }),
+    db.rpc("hull_page_listings", { p_official_number: officialNumber }),
+  ]);
+  if (!values?.length) return null;
+  return {
+    official_number: normalizeOfficialNumber(officialNumber) ?? officialNumber,
+    values: values as HullPage["values"],
+    changes: (changes ?? []) as HullPage["changes"],
+    listings: (listings ?? []) as ListingLinkRow[],
+  };
+}

@@ -21,6 +21,7 @@ import { formatUsd } from "@/lib/valuation";
 import { CONFIDENCE, RangeAxis, RangeBar, SignedDial, StatusLight } from "./gauges";
 import { fmtDate, fmtHours, hullSpec, today } from "./format";
 import { SignInForm } from "./SignIn";
+import { registerDrawer as hullRegisterDrawer, vesselDrawer } from "./hullPages";
 
 export type DrawerParams = Record<string, string | undefined>;
 export type DrawerContent = { kicker?: string; title: string; body: React.ReactNode };
@@ -63,6 +64,10 @@ export async function drawerFor(panel: Panel, sp: DrawerParams, o: Overview): Pr
       return signinDrawer(sp, o);
     case "likes":
       return o.user ? likesDrawer(sp, o) : needsAccount(here, "Suggestions are drawn from the boats in your Marina.");
+    case "hulls":
+      return hullRegisterDrawer(sp);
+    case "vessel":
+      return vesselDrawer(sp);
   }
 }
 

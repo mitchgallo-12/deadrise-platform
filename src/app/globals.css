@@ -357,3 +357,20 @@ td.n { text-align: right; font-family: var(--mono); }
 .drawer .chips a:hover { border-color: rgba(27, 45, 53, 0.6); }
 label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 label.check input { width: auto; }
+
+/* ---------- Hull pages: the Coast Guard register ---------- */
+@container (min-width: 900px) { .panel-register { grid-column: span 12; } }
+.register-glance { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 18px; align-items: center; }
+.register-glance .chips { list-style: none; margin: 10px 0 0; padding: 0; }
+.register-glance .row { display: flex; gap: 8px; }
+.register-glance .row input { flex: 1 1 auto; width: auto; min-width: 0; }
+@container (max-width: 599px) { .register-glance { grid-template-columns: 1fr 1fr; } .register-glance > div:last-child { grid-column: 1 / -1; } }
+.register td a { font-weight: 600; }
+.register .n, .register th.n { text-align: right; white-space: nowrap; }
+.tag { display: inline-block; padding: 0 8px; border: 1px solid rgba(27, 45, 53, 0.4); border-radius: 999px; font: italic 400 13.5px "EB Garamond", Georgia, serif; }
+.pager { display: flex; gap: 12px; align-items: center; margin: 12px 0; }
+.listing-callout { margin: 0 0 16px; padding: 12px 16px; border: 1px solid rgba(27, 45, 53, 0.35); border-radius: var(--r-md); }
+.listing-links { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.listing-links a { font: 600 18px var(--display); }
+.listing-links .note { display: block; }
+.history { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }

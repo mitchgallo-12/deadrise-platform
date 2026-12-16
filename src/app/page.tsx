@@ -52,6 +52,7 @@ export default async function Helm({ searchParams }: { searchParams: Promise<Dra
         <div className="deck">
           <MarinaPanel o={o} activeHull={panel === "hull" ? sp.id : undefined} />
           <MarketPanel o={o} activeSeg={panel === "market" ? sp.seg : undefined} />
+          {o.register && o.register.total > 0 && <RegisterPanel o={o} />}
           <SearchPanel o={o} />
           <SoundingsPanel />
           {o.user && <LikesPanel o={o} active={panel === "likes"} />}
@@ -319,6 +320,38 @@ function MarketPanel({ o, activeSeg }: { o: Overview; activeSeg?: string }) {
         </>
       )}
       <p className="panel-foot">Bar: middle half of sales. Mark: median. Brighter bars stand on more sales.</p>
+    </section>
+  );
+}
+
+function RegisterPanel({ o }: { o: Overview }) {
+  const r = o.register!;
+  return (
+    <section className="panel panel-register" aria-labelledby="p-register">
+      <PanelHead
+        id="p-register"
+        kicker="Coast Guard register"
+        title="Carolina hulls"
+        action={<Link className="btn-ghost" href={helmHref({ panel: "hulls" })} scroll={false}>Open</Link>}
+      />
+      <div className="register-glance">
+        <Readout size="sm" label="Documented hulls" value={r.total} href={helmHref({ panel: "hulls" })} />
+        <Readout size="sm" label="For sale on YachtWorld" value={r.listed} href={helmHref({ panel: "hulls", listed: "1" })} />
+        <div>
+          <form action="/" className="row">
+            <input type="hidden" name="panel" value="hulls" />
+            <input name="q" placeholder="Name, official number or HIN" aria-label="Find a hull" />
+            <button className="ghost small" type="submit">Find</button>
+          </form>
+          <ul className="chips">
+            {r.builders.slice(0, 8).map((b) => (
+              <li key={b.builder}>
+                <Link href={helmHref({ panel: "hulls", builder: b.builder })} scroll={false}>{b.builder} · {b.vessels}</Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </section>
   );
 }

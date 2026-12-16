@@ -6,7 +6,7 @@
 
 import { summariseLog } from "./summary";
 import type { Suggestion } from "@/lib/listings/suggest";
-import type { EditorDesk, EntryDetail, HullDetail, HullSummary, Overview, SearchResult, Segment, ShopItem, UscgDesk } from "./data";
+import type { HullPage, Register, RegisterQuery, RegisterRow, EditorDesk, EntryDetail, HullDetail, HullSummary, Overview, SearchResult, Segment, ShopItem, UscgDesk } from "./data";
 
 export const isSampleMode = () => process.env.DEADRISE_SAMPLE === "1" || process.env.DEADRISE_SAMPLE === "visitor";
 export const isVisitor = () => process.env.DEADRISE_SAMPLE === "visitor";
@@ -62,10 +62,63 @@ function summarise(h: (typeof HULLS)[number], log: EntryDetail[]): HullSummary {
   return { ...h, ...summariseLog(log) };
 }
 
+// The Coast Guard register: invented vessels and invented builders, so no
+// real yard or boat is implied. Listing links point at no real listing.
+const SAMPLE_BUILDERS = ["Sample Boatworks", "Sample Custom Yachts", "Sample Marine (inferred from HIN)", "Sample Yacht Works"];
+const NAMES = ["Marsh Hen", "Tidewater", "Shoal Draft", "Gannet", "Low Country", "Ebb Tide", "Pamlico", "Night Heron", "Second Wind", "Oregon Inlet", "Salt Line", "Hatteras Blue"];
+const PORTS = ["BEAUFORT, NC", "MANTEO, NC", "MOREHEAD CITY, NC", "WANCHESE, NC", "CHARLESTON, SC", "VIRGINIA BEACH, VA"];
+const VESSELS: RegisterRow[] = Array.from({ length: 36 }, (_, i) => ({
+  official_number: String(1270000 + i * 137),
+  vessel_name: `${NAMES[i % NAMES.length].toUpperCase()}${i >= NAMES.length ? ` ${Math.floor(i / NAMES.length) + 1}` : ""}`,
+  builder: SAMPLE_BUILDERS[i % SAMPLE_BUILDERS.length],
+  year_built: 1984 + ((i * 7) % 40),
+  length_ft: 38 + ((i * 5) % 40),
+  hailing_port: PORTS[i % PORTS.length],
+  listings: i % 9 === 2 ? 1 : 0,
+}));
+
+function registerSummary() {
+  const builders = SAMPLE_BUILDERS.map((b) => ({ builder: b, vessels: VESSELS.filter((v) => v.builder === b).length }));
+  return { total: VESSELS.length, listed: VESSELS.filter((v) => v.listings).length, builders };
+}
+
 export const sample = {
+  register(query: RegisterQuery, page: number): Register {
+    const q = query.q?.trim().toLowerCase();
+    const rows = VESSELS.filter(
+      (v) =>
+        (!q || v.vessel_name!.toLowerCase().includes(q) || v.official_number === q) &&
+        (!query.builder || v.builder === query.builder) &&
+        (!query.listed || v.listings > 0),
+    ).sort((a, b) =>
+      query.sort === "year" ? b.year_built! - a.year_built! : query.sort === "length" ? b.length_ft! - a.length_ft! : query.sort === "builder" ? a.builder!.localeCompare(b.builder!) : a.vessel_name!.localeCompare(b.vessel_name!),
+    );
+    return { rows: rows.slice((page - 1) * 50, page * 50), total: rows.length, builders: registerSummary().builders, error: null };
+  },
+  hullPage(on: string): HullPage | null {
+    const v = VESSELS.find((x) => x.official_number === on);
+    if (!v) return null;
+    const seen = { source_ref: "Sample record", first_seen_at: "2026-12-15", last_seen_at: "2026-12-15" };
+    return {
+      official_number: v.official_number,
+      values: [
+        { field: "vessel_name", value: v.vessel_name!, ...seen },
+        { field: "official_number", value: v.official_number, ...seen },
+        { field: "builder", value: v.builder!, ...seen },
+        { field: "year_built", value: String(v.year_built), ...seen },
+        { field: "length_ft", value: String(v.length_ft), ...seen },
+        { field: "breadth_ft", value: String(Math.round(v.length_ft! * 0.3)), ...seen },
+        { field: "hull_material", value: "FRP", ...seen },
+        { field: "hailing_port", value: v.hailing_port!, ...seen },
+        { field: "service_type", value: "Recreational", ...seen },
+      ],
+      changes: v.official_number === "1270000" ? [{ field: "vessel_name", old_value: "SALT LINE", new_value: v.vessel_name!, changed_by: "2026-12-15", source_ref: "Sample record" }] : [],
+      listings: v.listings ? [{ url: "https://www.yachtworld.com/yacht/sample-listing/", match: "strong", checked_on: "2026-12-15" }] : [],
+    };
+  },
   overview(): Overview {
     if (isVisitor()) {
-      return { user: null, isEditor: false, isShop: false, sample: true, hulls: [], segments: SEGMENTS, segmentsError: null, shopWaiting: 0, editor: null, suggestions: [], suggestionsError: null };
+      return { user: null, isEditor: false, isShop: false, sample: true, hulls: [], segments: SEGMENTS, segmentsError: null, shopWaiting: 0, editor: null, suggestions: [], suggestionsError: null, register: registerSummary() };
     }
     return {
       user: { email: "sample@deadrise.test" },
@@ -79,6 +132,7 @@ export const sample = {
       editor: { submissions: 3, sales: 87, listings: 12, watched: 1 },
       suggestions: SUGGESTIONS,
       suggestionsError: null,
+      register: registerSummary(),
     };
   },
   hull(id: string): HullDetail | null {
