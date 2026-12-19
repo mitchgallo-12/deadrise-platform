@@ -48,6 +48,12 @@ export type HullBasics = {
   displacement_lb?: number | null;
   displacement_condition?: LoadCondition | null;
   displacement_source?: string | null;
+  /** The owner's brief: home water, use, crew. */
+  brief?: string | null;
+  /** How the builder met the brief. */
+  answer?: string | null;
+  /** What changed from the yard's previous hull, and what stayed. */
+  from_last_build?: string | null;
 };
 
 export type HullSummary = HullBasics & {
@@ -163,7 +169,9 @@ const toEntry = ({ shops, ...e }: RawEntry): EntryDetail => ({
   shop: shops ? `${shops.name}${shops.town ? `, ${shops.town}` : ""}` : null,
 });
 
-const HULL_COLS = "id, name, hull_type, length_ft, year, engine_make, engine_model, engine_count, home_port, builders(name)";
+// "*" rather than a column list, so the console keeps working whichever
+// migrations the live database has had.
+const HULL_COLS = "*, builders(name)";
 type RawHull = Omit<HullBasics, "builder"> & { builders?: { name: string } | null };
 const toHull = ({ builders, ...h }: RawHull): HullBasics => ({ ...h, builder: builders?.name ?? null });
 

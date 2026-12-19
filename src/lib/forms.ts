@@ -47,6 +47,10 @@ export const hullForm = z.object({
   hin: text(20),
   builder_hull_no: text(20),
   home_port: text(80),
+  // The brief and the build. Optional, so older forms and imports still parse.
+  brief: text(600).optional(),
+  answer: text(600).optional(),
+  from_last_build: text(600).optional(),
   // Builder-stated weight. A weight without a stated load is saved as
   // "unknown"; a load or source without a weight is dropped.
   displacement_lb: z

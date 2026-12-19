@@ -197,23 +197,10 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
               title={h.name}
               active={activeHull === h.id}
               plate={<LineArt name={hullArt(h.hull_type)} />}
-              peek={
-                h.recent.length ? (
-                  <ol className="peek-log">
-                    {h.recent.map((e) => (
-                      <li key={e.id}>
-                        <span className="data">{fmtDate(e.performed_on)}</span>
-                        <span className="peek-job">{e.job}</span>
-                        <StatusLight status={e.status} />
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="note">Nothing logged yet.</p>
-                )
-              }
+              peek={<HullBack h={h} />}
             >
               <p className="hull-spec">{hullSpec(h)}</p>
+              {h.brief && <p className="hull-line">{firstSentence(h.brief)}</p>}
               <div className="hull-gauges">
                 <SignedDial signed={h.signed} jobs={h.jobs} />
                 <dl className="readings">
@@ -240,6 +227,77 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** The first sentence of the owner's brief: the one line of feeling on a card's face. */
+function firstSentence(s: string) {
+  const m = s.match(/^.*?[.!?](?=\s|$)/);
+  return m ? m[0] : s;
+}
+
+/**
+ * The back of a boat's card: the owner's brief, the thread that ties her to
+ * her builder, her water and her power, then the builder's answer and what
+ * changed from the yard's last hull. Without a brief, her latest work.
+ */
+function HullBack({ h }: { h: Overview["hulls"][number] }) {
+  const engines = [h.engine_count > 1 ? `${h.engine_count} ×` : null, h.engine_make, h.engine_model].filter(Boolean).join(" ");
+  const knots = [
+    { k: "Builder", v: [h.builder, h.builder_hull_no ? `hull ${h.builder_hull_no}` : null].filter(Boolean).join(", ") },
+    { k: "Home water", v: h.home_port },
+    { k: "Power", v: h.engine_make || h.engine_model ? engines : null },
+  ].filter((x): x is { k: string; v: string } => !!x.v);
+  return (
+    <div className="hull-back">
+      {h.brief && (
+        <>
+          <span className="eyebrow">The brief</span>
+          <p className="brief-text">{h.brief}</p>
+        </>
+      )}
+      {knots.length > 1 && (
+        <ol className="thread" aria-label="What ties her together">
+          {knots.map((x) => (
+            <li key={x.k}>
+              <span className="thread-k">{x.k}</span>
+              <span className="thread-v">{x.v}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {h.answer && (
+        <>
+          <span className="eyebrow">The builder&apos;s answer</span>
+          <p>{h.answer}</p>
+        </>
+      )}
+      {h.from_last_build && (
+        <>
+          <span className="eyebrow">From the last build</span>
+          <p>{h.from_last_build}</p>
+        </>
+      )}
+      {!h.brief && (
+        <>
+          <span className="eyebrow">Latest work</span>
+          {h.recent.length ? (
+            <ol className="peek-log">
+              {h.recent.map((e) => (
+                <li key={e.id}>
+                  <span className="data">{fmtDate(e.performed_on)}</span>
+                  <span className="peek-job">{e.job}</span>
+                  <StatusLight status={e.status} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="note">Nothing logged yet.</p>
+          )}
+          <p className="note">Add her brief, and the builder&apos;s answer to it, from Edit particulars in her record.</p>
+        </>
+      )}
+    </div>
   );
 }
 

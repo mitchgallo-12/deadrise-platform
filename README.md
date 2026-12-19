@@ -25,7 +25,7 @@ refreshed and closed with Back. The old page addresses redirect to their drawer.
 
 | Drawer | Who | What |
 | --- | --- | --- |
-| `hull` | Owners, captains | One boat's service log, Coast Guard record and the form to log work; choose whether buyers see each cost |
+| `hull` | Owners, captains | The owner's brief, the builder's answer and what changed from the yard's last hull; one boat's service log, Coast Guard record and the form to log work; choose whether buyers see each cost |
 | `register` | Owners, captains | Register a boat |
 | `shop` | Yards, engine shops, surveyors | Sign or decline the entries that name their shop |
 | `search` | Members | What signed jobs cost, by engine or equipment, shown only as aggregates of three or more jobs |

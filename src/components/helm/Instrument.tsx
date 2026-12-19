@@ -71,7 +71,7 @@ export function Instrument({
             <span className="inst-title">{title}</span>
             <div className="face-peek">{peek}</div>
             <Link className="btn face-open" href={href} scroll={false}>
-              Open the log<span className="sr"> for {name}</span>
+              Open her record<span className="sr"> for {name}</span>
             </Link>
           </div>
         </div>

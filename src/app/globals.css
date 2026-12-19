@@ -236,6 +236,30 @@ a.readout:hover { background: rgba(236, 234, 227, 0.05); }
 .face-back .light { color: var(--soft); }
 .face-back .light-awaiting_signature { color: var(--brass-ink); }
 .face-back .light-signed i { background: var(--verd); box-shadow: none; }
+.hull-line { margin: 0 0 10px; font: italic 400 16px/1.45 "EB Garamond", Georgia, serif; color: var(--ivory); }
+.face-back .inst-title { margin-bottom: 10px; }
+.hull-back { display: grid; gap: 2px; font-size: 15px; line-height: 1.5; }
+.hull-back p { margin: 0 0 10px; color: #33444a; }
+.hull-back .brief-text { font: italic 400 16.5px/1.5 "EB Garamond", Georgia, serif; color: var(--sea); }
+.hull-back .eyebrow { margin-top: 2px; }
+/* The thread: one line tying a boat to her builder, her water and her power. */
+.thread { list-style: none; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin: 4px 0 14px; padding: 14px 0 0; }
+.thread::before { content: ""; position: absolute; top: 4px; left: 4px; right: 4px; height: 1px; background: rgba(27, 45, 53, 0.45); transform-origin: left; transform: scaleX(0); }
+.thread li { position: relative; display: grid; gap: 1px; }
+.thread li::before { content: ""; position: absolute; top: -14px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--paper); border: 1.2px solid var(--sea); }
+.thread li:last-child { text-align: right; }
+.thread li:last-child::before { left: auto; right: 0; }
+.thread li:not(:first-child):not(:last-child) { text-align: center; }
+.thread li:not(:first-child):not(:last-child)::before { left: calc(50% - 4.5px); }
+.thread-k { font: italic 400 13px/1.3 "EB Garamond", Georgia, serif; color: var(--soft); }
+.thread-v { font-size: 14.5px; line-height: 1.3; color: var(--sea); }
+@keyframes unspool-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.is-flipped .thread::before { animation: unspool-x 1.1s 0.35s cubic-bezier(0.45, 0.1, 0.2, 1) both; }
+.drawer .thread::before { transform: none; }
+@media (prefers-reduced-motion: reduce) { .thread::before, .is-flipped .thread::before { animation: none; transform: none; } }
+.brief { display: grid; gap: 10px; margin: 0 0 18px; padding: 16px 18px; border-radius: var(--r-md); background: var(--card); }
+.brief p { margin: 2px 0 0; }
+.brief > div:first-child p { font-style: italic; font-size: 18px; }
 .face-open { align-self: flex-start; margin-top: 16px; background: var(--sea); border-color: var(--sea); color: var(--paper); }
 .face-open:hover { background: #26404a; }
 @media (prefers-reduced-motion: reduce) { .flip { transition: none; } }
