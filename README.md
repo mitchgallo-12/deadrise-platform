@@ -14,8 +14,9 @@ spreadsheets rather than automated feeds. Nothing scrapes listing sites.
 The site is one screen, laid out like a helm. Everything a member needs is on
 the console at a glance: their boats with a dial for how much of each log the
 shops have signed, the market ranges as bars on one scale, the log search,
-Soundings, and the shop and editor desks for those who have them. Click an
-instrument to see a little more in place; double-click it, or press Open, and
+Soundings, and the shop and editor desks for those who have them. A boat's card
+turns over, like a page, to show her latest work; click a row to see a
+little more in place; double-click it, or press Open, and
 its detail comes up in a drawer beside the console. Esc puts the drawer away
 and `/` jumps to the log search.
 
