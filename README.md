@@ -14,8 +14,9 @@ spreadsheets rather than automated feeds. Nothing scrapes listing sites.
 The site is one screen, laid out like a helm. Everything a member needs is on
 the console at a glance: their boats with a dial for how much of each log the
 shops have signed, the market ranges as bars on one scale, the log search,
-Soundings, and the shop and editor desks for those who have them. Click an
-instrument to see a little more in place; double-click it, or press Open, and
+Soundings, and the shop and editor desks for those who have them. A boat's card
+turns over, like a page, to show her latest work; click a row to see a
+little more in place; double-click it, or press Open, and
 its detail comes up in a drawer beside the console. Esc puts the drawer away
 and `/` jumps to the log search.
 
@@ -24,7 +25,7 @@ refreshed and closed with Back. The old page addresses redirect to their drawer.
 
 | Drawer | Who | What |
 | --- | --- | --- |
-| `hull` | Owners, captains | One boat's service log, Coast Guard record and the form to log work; choose whether buyers see each cost |
+| `hull` | Owners, captains | The owner's brief, the builder's answer and what changed from the yard's last hull; one boat's service log, Coast Guard record and the form to log work; choose whether buyers see each cost |
 | `register` | Owners, captains | Register a boat |
 | `shop` | Yards, engine shops, surveyors | Sign or decline the entries that name their shop |
 | `search` | Members | What signed jobs cost, by engine or equipment, shown only as aggregates of three or more jobs |

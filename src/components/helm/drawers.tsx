@@ -106,6 +106,26 @@ function HullSpecs({ hull }: { hull: HullBasics }) {
   );
 }
 
+/** The owner's brief, the builder's answer and what changed from the last hull. */
+function BriefAndBuild({ hull }: { hull: HullBasics }) {
+  const parts = [
+    ["The brief", hull.brief],
+    ["The builder's answer", hull.answer],
+    ["From the last build", hull.from_last_build],
+  ].filter((p): p is [string, string] => !!p[1]);
+  if (!parts.length) return null;
+  return (
+    <section className="brief" aria-label="The brief and the build">
+      {parts.map(([k, v]) => (
+        <div key={k}>
+          <span className="eyebrow">{k}</span>
+          <p>{v}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<DrawerContent> {
   if (!o.user) return needsAccount(here, "A boat's log is kept for its owners and captains.");
   const d = sp.id ? await hullDetail(sp.id) : null;
@@ -131,6 +151,7 @@ async function hullDrawer(sp: DrawerParams, o: Overview, here: string): Promise<
             <div><dt>Waiting for a shop</dt><dd className="data">{s.waiting}</dd></div>
           </dl>
         </div>
+        <BriefAndBuild hull={hull} />
         <HullSpecs hull={hull} />
         {canEdit ? (
           <details className="fold" open={sp.edit === "1"}>
@@ -282,6 +303,14 @@ function HullFields({ hull, builders }: { hull?: HullBasics; builders?: string[]
       <label className="full">Equipment, comma separated<input name="equipment" placeholder="Seakeeper 16, tower" defaultValue={hull?.equipment?.join(", ") ?? ""} /></label>
       <label>HIN<input name="hin" maxLength={20} defaultValue={hull?.hin ?? ""} /></label>
       <label>Builder hull number<input name="builder_hull_no" maxLength={20} defaultValue={hull?.builder_hull_no ?? ""} /></label>
+      <fieldset className="full">
+        <legend className="note">The brief and the build, in your words and the builder&apos;s. Each shows on the back of her card.</legend>
+        <div className="grid">
+          <label className="full">The brief: where she runs, what she is for, who is aboard<textarea name="brief" maxLength={600} placeholder="Run to the Stream out of Beaufort Inlet before dawn, fish four in a head sea, come home dry." defaultValue={hull?.brief ?? ""} /></label>
+          <label className="full">The builder&apos;s answer: how the boat meets it<textarea name="answer" maxLength={600} placeholder="More flare forward and a finer entry, so she parts a head sea and throws it wide." defaultValue={hull?.answer ?? ""} /></label>
+          <label className="full">From the last build: what the yard changed from the hull before, and what stayed<textarea name="from_last_build" maxLength={600} placeholder="Hull 06 rolled at trolling speed, so 07 carries the gyro from the start and a wider chine aft." defaultValue={hull?.from_last_build ?? ""} /></label>
+        </div>
+      </fieldset>
       <fieldset className="full">
         <legend className="note">Weight, as the builder states it. Leave blank if you don&apos;t have the spec sheet.</legend>
         <div className="grid">

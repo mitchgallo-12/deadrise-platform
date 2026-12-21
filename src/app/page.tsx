@@ -5,6 +5,7 @@ import { fmtDate, fmtHours, hullSpec } from "@/components/helm/format";
 import { CONFIDENCE, Dial, TrendMark, type Trend, RangeAxis, RangeBar, SignedDial, StatusLight } from "@/components/helm/gauges";
 import { HelmKeys } from "@/components/helm/HelmKeys";
 import { Instrument } from "@/components/helm/Instrument";
+import { hullArt, LineArt, type ArtName } from "@/components/helm/LineArt";
 import { SignInForm } from "@/components/helm/SignIn";
 import { overview, type Overview } from "@/lib/helm/data";
 import { suggestionReasons } from "@/lib/listings/suggest";
@@ -61,7 +62,7 @@ export default async function Helm({ searchParams }: { searchParams: Promise<Dra
         </div>
 
         <p className="helm-hint">
-          Click an instrument to glance at it. Double-click, or Open, to bring it up beside the helm. <kbd>Esc</kbd> puts it away,{" "}
+          Turn a boat over with its round button to see her latest work. Click a row to glance at it. Double-click, or Open, to bring it up beside the helm. <kbd>Esc</kbd> puts it away,{" "}
           <kbd>/</kbd> goes to the log search.
         </p>
       </div>
@@ -114,6 +115,10 @@ function Bearings({ o }: { o: Overview }) {
   return (
     <section className="bearings" aria-label="Bearings">
       <div className="cluster">
+      {/* One line runs through the cluster and ties the readouts together. */}
+      <svg className="cluster-line" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden focusable="false">
+        <path d="M0 50 C150 64 250 36 400 50 S650 64 800 50 S1050 36 1200 50" />
+      </svg>
       {o.user ? (
         <>
           <Readout label={o.hulls.length === 1 ? "Boat in the Marina" : "Boats in the Marina"} value={o.hulls.length} />
@@ -141,13 +146,14 @@ function Bearings({ o }: { o: Overview }) {
 
 /* ---------- Panels ---------- */
 
-function PanelHead({ id, kicker, title, action }: { id: string; kicker: string; title: string; action?: React.ReactNode }) {
+function PanelHead({ id, kicker, title, action, art }: { id: string; kicker: string; title: string; action?: React.ReactNode; art?: ArtName }) {
   return (
     <header className="panel-head">
       <div>
-        <div className="kicker">{kicker}</div>
+        <div className="eyebrow">{kicker}</div>
         <h2 id={id}>{title}</h2>
       </div>
+      {art && <LineArt name={art} className={`panel-art art-${art}`} />}
       {action}
     </header>
   );
@@ -160,6 +166,7 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
         id="p-marina"
         kicker={o.user ? "Your boats" : "Owners and captains"}
         title="The Marina"
+        art={o.user && o.hulls.length ? undefined : "convertible"}
         action={o.user ? <Link className="btn-ghost" href={helmHref({ panel: "register" })} scroll={false}>Register a boat</Link> : undefined}
       />
       {!o.user ? (
@@ -189,23 +196,11 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
               kicker={h.role === "owner" ? "Owner" : "Captain"}
               title={h.name}
               active={activeHull === h.id}
-              peek={
-                h.recent.length ? (
-                  <ol className="peek-log">
-                    {h.recent.map((e) => (
-                      <li key={e.id}>
-                        <span className="data">{fmtDate(e.performed_on)}</span>
-                        <span className="peek-job">{e.job}</span>
-                        <StatusLight status={e.status} />
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="soft-light">Nothing logged yet.</p>
-                )
-              }
+              plate={<LineArt name={hullArt(h.hull_type)} />}
+              peek={<HullBack h={h} />}
             >
               <p className="hull-spec">{hullSpec(h)}</p>
+              {h.brief && <p className="hull-line">{firstSentence(h.brief)}</p>}
               <div className="hull-gauges">
                 <SignedDial signed={h.signed} jobs={h.jobs} />
                 <dl className="readings">
@@ -232,6 +227,77 @@ function MarinaPanel({ o, activeHull }: { o: Overview; activeHull?: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** The first sentence of the owner's brief: the one line of feeling on a card's face. */
+function firstSentence(s: string) {
+  const m = s.match(/^.*?[.!?](?=\s|$)/);
+  return m ? m[0] : s;
+}
+
+/**
+ * The back of a boat's card: the owner's brief, the thread that ties her to
+ * her builder, her water and her power, then the builder's answer and what
+ * changed from the yard's last hull. Without a brief, her latest work.
+ */
+function HullBack({ h }: { h: Overview["hulls"][number] }) {
+  const engines = [h.engine_count > 1 ? `${h.engine_count} ×` : null, h.engine_make, h.engine_model].filter(Boolean).join(" ");
+  const knots = [
+    { k: "Builder", v: [h.builder, h.builder_hull_no ? `hull ${h.builder_hull_no}` : null].filter(Boolean).join(", ") },
+    { k: "Home water", v: h.home_port },
+    { k: "Power", v: h.engine_make || h.engine_model ? engines : null },
+  ].filter((x): x is { k: string; v: string } => !!x.v);
+  return (
+    <div className="hull-back">
+      {h.brief && (
+        <>
+          <span className="eyebrow">The brief</span>
+          <p className="brief-text">{h.brief}</p>
+        </>
+      )}
+      {knots.length > 1 && (
+        <ol className="thread" aria-label="What ties her together">
+          {knots.map((x) => (
+            <li key={x.k}>
+              <span className="thread-k">{x.k}</span>
+              <span className="thread-v">{x.v}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {h.answer && (
+        <>
+          <span className="eyebrow">The builder&apos;s answer</span>
+          <p>{h.answer}</p>
+        </>
+      )}
+      {h.from_last_build && (
+        <>
+          <span className="eyebrow">From the last build</span>
+          <p>{h.from_last_build}</p>
+        </>
+      )}
+      {!h.brief && (
+        <>
+          <span className="eyebrow">Latest work</span>
+          {h.recent.length ? (
+            <ol className="peek-log">
+              {h.recent.map((e) => (
+                <li key={e.id}>
+                  <span className="data">{fmtDate(e.performed_on)}</span>
+                  <span className="peek-job">{e.job}</span>
+                  <StatusLight status={e.status} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="note">Nothing logged yet.</p>
+          )}
+          <p className="note">Add her brief, and the builder&apos;s answer to it, from Edit particulars in her record.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -281,6 +347,7 @@ function MarketPanel({ o, activeSeg }: { o: Overview; activeSeg?: string }) {
         id="p-market"
         kicker="Sold, last 24 months"
         title="Market"
+        art="section"
         action={<Link className="btn-ghost" href={helmHref({ panel: "market" })} scroll={false}>Open</Link>}
       />
       {o.segmentsError && <p className="flash flash-dark">{o.segmentsError}</p>}
@@ -360,7 +427,7 @@ function SearchPanel({ o }: { o: Overview }) {
   const tries = ["CAT C32", "Seakeeper 16", "Radar", "Bottom paint"];
   return (
     <section className="panel panel-search" aria-labelledby="p-search">
-      <PanelHead id="p-search" kicker="Signed work, every boat" title="Search the log" />
+      <PanelHead id="p-search" kicker="Signed work, every boat" title="Search the log" art="cleat" />
       <SearchForm id="log-search" />
       <p className="soft-light">
         What a job costs and how long a boat is out, from entries the shops have signed.
@@ -378,7 +445,7 @@ function SearchPanel({ o }: { o: Overview }) {
 function SoundingsPanel() {
   return (
     <section className="panel panel-soundings" aria-labelledby="p-soundings">
-      <PanelHead id="p-soundings" kicker="Soundings" title="Tell us what you paid" />
+      <PanelHead id="p-soundings" kicker="Soundings" title="Tell us what you paid" art="lead" />
       <p className="soft-light">
         An install, a refit or a purchase. The editors check each one and print it in Soundings without your name. No account needed.
       </p>
@@ -390,7 +457,7 @@ function SoundingsPanel() {
 function ShopPanel({ o }: { o: Overview }) {
   return (
     <section className="panel panel-shop" aria-labelledby="p-shop">
-      <PanelHead id="p-shop" kicker="For shops" title="Your signature" />
+      <PanelHead id="p-shop" kicker="For shops" title="Your signature" art="signature" />
       <Readout size="sm" label={o.shopWaiting === 1 ? "entry waiting" : "entries waiting"} value={o.shopWaiting} href={helmHref({ panel: "shop" })} tone={o.shopWaiting ? "alert" : undefined} />
       <p className="soft-light">Work your shop did, logged by the owner or captain and waiting for you to confirm.</p>
     </section>

@@ -134,6 +134,12 @@ describe("hull weight", () => {
     expect(r).toMatchObject({ displacement_lb: null, displacement_condition: null, displacement_source: null });
   });
 
+  it("keeps the brief and the build, and saves a blank one as nothing", () => {
+    const r = hullForm.parse({ ...base, brief: "  Fish four in a head sea.  ", answer: "", from_last_build: "Wider chine aft." });
+    expect(r).toMatchObject({ brief: "Fish four in a head sea.", answer: null, from_last_build: "Wider chine aft." });
+    expect(hullForm.safeParse({ ...base, brief: "x".repeat(601) }).success).toBe(false);
+  });
+
   it("rejects fractions and tiny figures", () => {
     expect(hullForm.safeParse({ ...base, displacement_lb: "68500.5" }).success).toBe(false);
     expect(hullForm.safeParse({ ...base, displacement_lb: "68" }).success).toBe(false);
